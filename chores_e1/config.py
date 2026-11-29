@@ -73,11 +73,16 @@ class ExperimentConfig:
     output_dir: str = "runs"
     prompt_variants: tuple[str, ...] = ("ef1_welfare",)
     jobs: int = 1
+    explain_deviations: bool = False
+    explanation_limit: int = 5
 
     def __post_init__(self):
         positive_int(self.n_base, "n_base")
         positive_int(self.repeats, "repeats")
         positive_int(self.jobs, "jobs")
+        positive_int(self.explanation_limit, "explanation_limit")
+        if type(self.explain_deviations) is not bool:
+            raise ValueError("explain_deviations: ожидается логическое значение")
         if type(self.seed) is not int or self.seed < 0:
             raise ValueError("seed: неотрицательное целое")
         if type(self.paper_lambda) is not int or not 0 <= self.paper_lambda < 50:

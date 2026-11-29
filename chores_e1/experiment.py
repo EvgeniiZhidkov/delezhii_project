@@ -24,6 +24,7 @@ import pandas as pd
 from .backends import CodexBackend
 from .config import ExperimentConfig
 from .data import generate_instances
+from .diagnostics import explain_allocations
 from .evaluation import build_evaluation
 from .metrics import allocation_scores, answer_metrics
 from .prompts import (LEGACY_PROMPT_VARIANT, LEGACY_PROMPT_VERSION, PROMPT_VERSION,
@@ -40,6 +41,7 @@ class ExperimentResult:
     rows: pd.DataFrame
     references: pd.DataFrame
     complete: bool = True
+    deviation_report: Path | None = None
 
 
 def emit(stream, record):
@@ -259,6 +261,8 @@ def run_experiment(config=None, *, backend=None, progress=None):
     result = ExperimentResult(directory, config, pd.DataFrame(rows), pd.DataFrame(references))
     result.rows.to_csv(directory / "results.csv", index=False)
     result.references.drop(columns=["weights"]).to_csv(directory / "references.csv", index=False)
+    if config.explain_deviations and config.models:
+        result.deviation_report = explain_allocations(result, backend=backend)
     return result
 
 

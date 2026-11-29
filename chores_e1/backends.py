@@ -1,4 +1,4 @@
-"""One fresh Codex session per answer; preserve diagnostics before validation."""
+"""Isolated Codex sessions and follow-ups in a fork of a saved session."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -27,14 +27,17 @@ class BackendReply:
     seconds: float = 0.0
     error: str | None = None
     resolved_models: list[str] = field(default_factory=list)
+    session_id: str | None = None
 
     def record(self):
         return asdict(self)
 
 
-def codex_command(executable, model, reply_path):
-    command = [executable, "--ask-for-approval", "never", "exec", "--sandbox", "read-only",
-               "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json",
+def codex_command(executable, model, reply_path, *, fork_from=None):
+    command = [executable, "--ask-for-approval", "never", "exec", "--sandbox", "read-only"]
+    if fork_from:
+        command.append("fork")
+    command += ["--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json",
                "--output-last-message", str(reply_path)]
     for feature in DISABLED_FEATURES:
         command += ["--disable", feature]
@@ -48,6 +51,8 @@ def codex_command(executable, model, reply_path):
         command += ["-c", f"{key}={json.dumps(value)}"]
     if model.model:
         command += ["--model", model.model]
+    if fork_from:
+        command += ["--", fork_from]
     return [*command, "-"]
 
 
@@ -73,6 +78,35 @@ def inspect_events(stdout):
         if not isinstance(usage, dict) or any(type(v) is not int or v < 0 for v in usage.values()):
             raise ValueError("Некорректная статистика токенов")
     return usage
+
+
+def session_from_events(stdout):
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        event = read_json(line)
+        if isinstance(event, dict) and event.get("type") == "thread.started":
+            session = event.get("thread_id")
+            if isinstance(session, str) and session:
+                return session
+    return None
+
+
+def restore_session(original, codex_home):
+    events = original / "stdout.jsonl"
+    source = original / "sessions"
+    if not events.is_file() or events.is_symlink() or not source.is_dir() or source.is_symlink():
+        raise ValueError("У исходного вызова нет сохранённой сессии Codex")
+    session = session_from_events(events.read_text(encoding="utf-8"))
+    if not session:
+        raise ValueError("У исходного вызова нет сохранённой сессии Codex")
+    source_root = source.resolve()
+    for path in source.rglob("*.jsonl"):
+        if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(source_root):
+            target = codex_home / "sessions" / path.relative_to(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    return session
 
 
 def _run_cli(command, *, cwd, env, timeout, input=None, cancel=None):
@@ -110,6 +144,12 @@ class CodexBackend:
                                       text=True, timeout=15, check=True).stdout.strip()
 
     def __call__(self, prompt: str, model: ModelConfig, call_dir: Path, *, cancel=None):
+        return self._request(prompt, model, call_dir, cancel=cancel)
+
+    def explain(self, prompt: str, model: ModelConfig, original_call: Path, call_dir: Path):
+        return self._request(prompt, model, call_dir, original_call=original_call)
+
+    def _request(self, prompt, model, call_dir, *, cancel=None, original_call=None):
         call_dir = Path(call_dir).resolve()
         call_dir.mkdir(parents=True, exist_ok=False)
         (call_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
@@ -128,9 +168,12 @@ class CodexBackend:
             env = {k: v for k, v in os.environ.items()
                    if k in {"PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "SYSTEMROOT"}}
             env.update(CODEX_HOME=str(codex_home), NO_COLOR="1", RUST_LOG="warn")
-            command = codex_command(self.executable, model, reply_path)
+            original_session = command = None
             stdout = stderr = ""
             try:
+                if original_call is not None:
+                    original_session = restore_session(original_call, codex_home)
+                command = codex_command(self.executable, model, reply_path, fork_from=original_session)
                 login = _run_cli([self.executable, "login", "status"], cwd=workspace, env=env,
                                  timeout=15, cancel=cancel)
                 if login.returncode or "chatgpt" not in (login.stdout + login.stderr).lower():
@@ -141,6 +184,9 @@ class CodexBackend:
                 if process.returncode:
                     raise RuntimeError(f"Codex CLI завершился с кодом {process.returncode}; см. stderr.log")
                 reply.usage = inspect_events(stdout)
+                reply.session_id = session_from_events(stdout)
+                if original_session and (not reply.session_id or reply.session_id == original_session):
+                    raise RuntimeError("CLI не подтвердил создание отдельной ветки сессии")
                 if not reply_path.is_file():
                     raise RuntimeError("CLI не сохранил финальный ответ")
                 reply.raw = reply_path.read_text(encoding="utf-8")
@@ -171,6 +217,6 @@ class CodexBackend:
                 reply.resolved_models = sorted(models)
         reply.seconds = time.perf_counter() - started
         metadata = {"cli_version": self.version, "model_config": asdict(model), "command": command,
-                    "tool_policy": "no tools; CLI items checked", **reply.record()}
+                    "tool_policy": "no tools; CLI items checked", "fork_from": original_session, **reply.record()}
         (call_dir / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         return reply

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from . import (ExperimentConfig, Setting, analyze_file, exact_reference, generate_instances,
                plot_scaling, run_experiment, scaling_table, summary_table)
+from .diagnostics import explain_allocations
 
 
 def main():
@@ -14,9 +15,16 @@ def main():
     run.add_argument("--config", default="configs/pilot.json")
     run.add_argument("--jobs", type=int, help="Максимальное число одновременных запросов к модели")
     run.add_argument("--algorithms-only", action="store_true", help="Выполнить прогон без запросов к модели")
+    run.add_argument("--explain-deviations", action="store_true", default=None,
+                     help="Спросить модель о подозрительных ответах после прогона")
+    run.add_argument("--explanation-limit", type=int, help="Максимальное число запросов на разбор")
     analyze = sub.add_parser("analyze")
     analyze.add_argument("path")
     analyze.add_argument("--allow-partial", action="store_true")
+    explain = sub.add_parser("explain", help="Разобрать ответы из сохранённого прогона")
+    explain.add_argument("path", type=Path, help="Папка с journal.jsonl и calls/")
+    explain.add_argument("--trial", type=int, help="Номер шага, например 5 для calls/000005")
+    explain.add_argument("--limit", type=int, help="Максимальное число запросов на разбор")
     scaling = sub.add_parser("scaling", help="Построить графики по n и m из завершённого журнала")
     scaling.add_argument("path")
     scaling.add_argument("--group")
@@ -34,11 +42,12 @@ def main():
         return
     if args.command == "run":
         config = ExperimentConfig.load(args.config)
-        if args.jobs is not None:
-            try:
-                config = replace(config, jobs=args.jobs)
-            except ValueError as exc:
-                run.error(str(exc))
+        overrides = {key: getattr(args, key) for key in ("jobs", "explain_deviations", "explanation_limit")
+                     if getattr(args, key) is not None}
+        try:
+            config = replace(config, **overrides)
+        except ValueError as exc:
+            run.error(str(exc))
         if args.algorithms_only:
             config = replace(config, models=())
 
@@ -47,6 +56,19 @@ def main():
                 print(f"Завершено шагов: {position}/{total}", flush=True)
 
         result = run_experiment(config, progress=progress if config.models else None)
+        if config.explain_deviations and config.models:
+            print(f"Протокол разбора: {result.deviation_report}" if result.deviation_report
+                  else "Ответов для автоматического разбора нет.")
+    elif args.command == "explain":
+        if not args.path.is_dir():
+            explain.error("Укажите папку прогона")
+        try:
+            result = analyze_file(args.path, allow_partial=True)
+            report = explain_allocations(result, limit=args.limit, trial=args.trial)
+        except (OSError, ValueError) as exc:
+            explain.error(str(exc))
+        print(f"Протокол разбора: {report}" if report else "Ответов для автоматического разбора нет.")
+        return
     elif args.command == "scaling":
         import matplotlib
         matplotlib.use("Agg")

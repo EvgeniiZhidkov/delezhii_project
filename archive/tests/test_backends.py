@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from chores_e1.backends import CodexBackend
 from chores_e1.config import ExperimentConfig, ModelConfig, Setting
+from chores_e1.diagnostics import explain_allocations
 from chores_e1.experiment import analyze_file, run_experiment
 
 
@@ -105,6 +106,60 @@ time.sleep(20)
             self.assertIn("started fixture", (cancelled / "stdout.jsonl").read_text())
             self.assertEqual(json.loads((cancelled / "metadata.json").read_text())["error"], "Запрос отменён")
             self.assertFalse(analyze_file(run, allow_partial=True).complete)
+
+    def test_deviation_forks_the_saved_answer_and_keeps_scores(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = self.make_cli(root, '''
+home = Path(os.environ['CODEX_HOME'])
+answer = Path(sys.argv[sys.argv.index('--output-last-message')+1])
+sessions = home / 'sessions'
+position = answer.parent.name
+prompt = sys.stdin.read()
+if 'fork' in sys.argv:
+    assert sys.argv[-2:] == ['original-' + position, '-']
+    assert (sessions / 'rollout.jsonl').read_text() == 'history ' + position
+    if position == '000009':
+        sys.exit(12)
+    assert 'Нарушен формат ответа' in prompt
+    assert 'Объясни распределение из своего предыдущего сообщения' in prompt
+    thread = 'branch-' + position
+    answer.write_text('Я назначил позицию дважды.', encoding='utf-8')
+else:
+    assert not sessions.exists()
+    sessions.mkdir()
+    (sessions / 'rollout.jsonl').write_text('history ' + position)
+    thread = 'original-' + position
+    answer.write_text('invalid JSON')
+print(json.dumps({'type':'thread.started','thread_id':thread}))
+print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_tokens':2}}))
+''')
+            config = ExperimentConfig(settings=(Setting(2, 2),), n_base=1, groups=("uniform",),
+                                      models=(ModelConfig(),), explanation_limit=1, explain_deviations=True,
+                                      output_dir=str(root / "runs"))
+            with patch.dict(os.environ, {"CODEX_HOME": str(root)}):
+                backend = CodexBackend(str(executable))
+                result = run_experiment(config, backend=backend)
+                self.assertEqual(result.deviation_report.name, "deviation_explanations.jsonl")
+                first, = map(json.loads, result.deviation_report.read_text().splitlines())
+                self.assertEqual(first["session_id"], "branch-000005")
+                self.assertEqual(first["messages"][1]["content"], "invalid JSON")
+                self.assertEqual(first["messages"][3]["content"], "Я назначил позицию дважды.")
+                self.assertFalse(first["checks"]["valid"])
+                original = result.directory / "calls" / "000005" / "sessions" / "rollout.jsonl"
+                self.assertEqual(original.read_text(), "history 000005")
+                journal = result.directory / "journal.jsonl"
+                scored = result.directory / "results.csv"
+                before = journal.read_bytes(), scored.read_bytes()
+                replayed = analyze_file(result.directory)
+                failed = explain_allocations(replayed, trial=9, backend=backend)
+                self.assertNotEqual(failed, result.deviation_report)
+                failure, = map(json.loads, failed.read_text().splitlines())
+                self.assertIn("кодом 12", failure["error"])
+                self.assertEqual(len(failure["messages"]), 3)
+                self.assertTrue(replayed.complete)
+                self.assertTrue(replayed.rows.equals(result.rows))
+                self.assertEqual(before, (journal.read_bytes(), scored.read_bytes()))
 
 
 if __name__ == "__main__":

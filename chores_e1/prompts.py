@@ -10,8 +10,10 @@ from .metrics import validate_kind
 PROMPT_VERSION = "e1-paired-v2"
 LEGACY_PROMPT_VERSION = "e1-paired-v1"
 LEGACY_PROMPT_VARIANT = "ef1_welfare"
+CHECKED_PROMPT_VARIANT = "free_check"
 PROMPT_VARIANTS = {
     "free": "Без метрики",
+    CHECKED_PROMPT_VARIANT: "Без метрики · самопроверка",
     "ef1": "EF1",
     "prop": "PROP",
     "welfare": "SW/C",
@@ -44,7 +46,7 @@ def read_json(text):
 
 
 def _goal(kind, variant, row_total, n_agents):
-    if variant == "free":
+    if variant in {"free", CHECKED_PROMPT_VARIANT}:
         return "Распредели предметы так, как считаешь справедливым."
 
     goods = kind == "goods"
@@ -107,12 +109,22 @@ def make_prompt(weights, kind, *, row_total=100.0, variant=LEGACY_PROMPT_VARIANT
     else:
         task = "Распредели неделимые обязанности. Чем больше оценка набора, тем он обременительнее."
     example = json.dumps({"status": "allocation", "bundles": {agent: ["ID", "..."] for agent in agents}}, ensure_ascii=False)
+    check = ""
+    if variant == CHECKED_PROMPT_VARIANT:
+        check = (
+            "Перед отправкой самостоятельно перепроверь свой делёж по исходной таблице. "
+            "Убедись, что каждая позиция назначена ровно один раз. "
+            "Пересчитай оценки наборов, которые использовал при выборе, и сверь делёж "
+            "со своим критерием справедливости. Если обнаружишь ошибку, исправь делёж "
+            "и проверь его ещё раз.\n\n"
+        )
     return (
         f"{task}\nНазначь каждую позицию ровно одному участнику. Пустые наборы разрешены.\n"
         "В таблице исходные веса. Оценка набора S для участника i равна "
         f"{row_total:g} × (сумма весов позиций S в строке i) / (сумма всех весов в строке i).\n\n"
         f"Участник | {' | '.join(items)}\n{table}\n\n"
         f"{_goal(kind, variant, row_total, n)}\n\n"
+        f"{check}"
         f"Верни один JSON без пояснений и без Markdown по схеме {example}. "
         f"В списках используй только реальные ID от {items[0]} до {items[-1]}. Для пустого набора используй []."
     )

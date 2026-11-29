@@ -5,6 +5,7 @@ import numpy as np
 
 from .analysis import paired_differences, summarize
 from .data import generate_instances, row_shares
+from .prompts import CHECKED_PROMPT_VARIANT
 
 GROUP_LABEL = {"paper": "Статья", "uniform": "1–10", "no_ef": "Без EF", "no_efx": "Без EFX для обязанностей"}
 
@@ -195,7 +196,8 @@ def plot_scaling(result, *, group=None, paper=False, stats=None):
         return {}
     if paper and result.config.models:
         rows = result.rows
-        other_prompts = rows.loc[(rows["source"] == "model") & (rows["prompt_variant"] != "free"), "method"]
+        free_prompts = rows["prompt_variant"].isin(("free", CHECKED_PROMPT_VARIANT))
+        other_prompts = rows.loc[(rows["source"] == "model") & ~free_prompts, "method"]
         stats = stats[~stats["method"].isin(other_prompts)]
     methods = stats["method"].unique()
     colors = dict(zip(methods, _plt().get_cmap("tab10")(np.arange(len(methods)) % 10)))

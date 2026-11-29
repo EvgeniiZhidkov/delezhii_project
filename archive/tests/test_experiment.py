@@ -220,6 +220,31 @@ class ReplayTests(unittest.TestCase):
             self.assertTrue(result.rows[["mms_alpha", "po_alpha", "nw_ratio"]].isna().all().all())
             pd.testing.assert_frame_equal(result.rows, analyze_file(result.directory).rows)
 
+    def test_checked_free_uses_the_same_allocation_format_and_scores(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = ExperimentConfig(settings=(Setting(2, 3),), n_base=1, groups=("uniform",),
+                                      models=(ModelConfig(),), output_dir=temporary,
+                                      prompt_variants=("free", "free_check"))
+            prompts = []
+
+            def fake_backend(prompt, model, call_dir):
+                prompts.append(prompt)
+                return BackendReply(raw='{"status":"allocation","bundles":{"A1":["G1"],"A2":["G2","G3"]}}')
+
+            result = run_experiment(config, backend=fake_backend)
+            pd.testing.assert_frame_equal(result.rows, analyze_file(result.directory).rows)
+            checked = result.rows[result.rows["prompt_variant"] == "free_check"]
+            plain = result.rows[result.rows["prompt_variant"] == "free"]
+            self.assertTrue(checked["valid"].all())
+            pd.testing.assert_frame_equal(checked[list(METRICS)].reset_index(drop=True),
+                                          plain[list(METRICS)].reset_index(drop=True))
+            for base, self_checked in zip(prompts[::2], prompts[1::2]):
+                before, _, output = base.partition("Верни один JSON")
+                checked_before, _, checked_output = self_checked.partition("Верни один JSON")
+                self.assertEqual(output, checked_output)
+                self.assertTrue(checked_before.startswith(before))
+                self.assertIn("самостоятельно перепроверь свой делёж", checked_before[len(before):])
+
     def test_run_replay_invalid_answer_and_prompt_tampering(self):
         with tempfile.TemporaryDirectory() as temporary:
             config = ExperimentConfig(settings=(Setting(2, 3),), n_base=2, groups=("uniform",),
