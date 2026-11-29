@@ -71,3 +71,27 @@ class DashboardTests(unittest.TestCase):
                 "setting": "3×6", "base_id": "0", "group": "paper", "kind": "goods",
                 "method": "Round-Robin", "ef1": "True",
             }])
+            self.assertFalse((folder / "model_details.json").exists())
+
+    def test_model_export_keeps_the_logged_prompt_and_resolved_model(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "results.csv").write_text(
+                "setting,base_id,group,kind,source,method,repeat\n"
+                "3×6,0,paper,goods,model,Codex,1\n",
+                encoding="utf-8",
+            )
+            trial = {"setting": "3×6", "base_id": 0, "group": "paper", "kind": "goods",
+                     "source": "model", "method": "Codex", "repeat": 1, "prompt": "Распредели блага.\n",
+                     "backend": {"resolved_models": ["actual-model"], "raw": "private answer"}}
+            (folder / "journal.jsonl").write_text(json.dumps(trial) + "\n", encoding="utf-8")
+            subprocess.run(
+                [sys.executable, str(ROOT / "site" / "export_results.py"), str(folder)],
+                check=True,
+            )
+            details = json.loads((folder / "model_details.json").read_text(encoding="utf-8"))
+            self.assertEqual(details, {
+                "model_names": {"Codex": "actual-model"},
+                "prompts": [{"setting": "3×6", "base_id": 0, "group": "paper", "kind": "goods",
+                             "method": "Codex", "text": "Распредели блага.\n"}],
+            })

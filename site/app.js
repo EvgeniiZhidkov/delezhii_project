@@ -28,8 +28,8 @@ const openFolder = get("open-folder");
 const folderStatus = get("folder-status");
 const kinds = { goods: "Блага", chores: "Обязанности" };
 const kindControls = [...document.querySelectorAll('input[name="kind"]')];
-const radars = get("radars");
 const rate = get("rate");
+const promptChoice = get("prompt-choice");
 const settings = new WeakMap();
 const observer = new ResizeObserver(entries => {
   for (const { target } of entries) drawRadar(target);
@@ -157,7 +157,7 @@ function radar(entry, axes) {
     if (p) tip.textContent = metrics[p.key].name + " · " + rateLabel(entry.values[p.key]);
   });
   canvas.addEventListener("pointerleave", () => { tip.hidden = true; });
-  card.append(element("h2", entry.label), canvas, tip);
+  card.append(element("h3", entry.label), canvas, tip);
   return card;
 }
 
@@ -204,7 +204,7 @@ function downloadLink(path, label, filename) {
 const repository = "EvgeniiZhidkov/delezhii_project";
 const api = "https://api.github.com/repos/" + repository;
 const scalingRun = "runs/10sizes-3x6-to-10x50_1000matrices_algorithms";
-const fileTypes = /^((?:public_)?results\.csv|manifest\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv)$/;
+const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv)$/;
 const groupLabels = {
   paper: "Общая шкала (paper)",
   uniform: "Независимые оценки (uniform)",
@@ -344,7 +344,17 @@ function showOverview(rows, scaling, noEfx) {
   get("intro-stats").hidden = false;
 }
 
-function summarize(rows, modelNames) {
+function modelName(method) {
+  const alias = method.split(" · ")[0];
+  return activeData.modelNames.get(method) || activeData.configuredModels.get(alias);
+}
+
+function modelLabel(method) {
+  const [, ...variants] = method.split(" · ");
+  return [modelName(method) || "Название модели неизвестно", ...variants].join(" · ");
+}
+
+function summarize(rows) {
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
     const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
       ({ ...averages(repeats), base_id: repeats[0].base_id }));
@@ -353,8 +363,7 @@ function summarize(rows, modelNames) {
     const values = Object.fromEntries(fields.map(key =>
       [key, average(Object.hasOwn(metrics, key) ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
-    const [model, ...variant] = method.split(" · ");
-    const label = isModel ? [modelNames.get(model) || model, ...variant].join(" · ") : method;
+    const label = isModel ? modelLabel(method) : method;
     return { method, label, is_model: isModel, values };
   });
 }
@@ -368,7 +377,8 @@ let remoteRuns = [];
 let localRuns = [];
 let activeRun;
 let activeData;
-let visible = [];
+let visible = {};
+let promptExamples = new Map();
 let loadId = 0;
 let revision;
 let syncing = false;
@@ -392,6 +402,66 @@ function updateFilters() {
   return bySize.filter(row => !group.value || row.group === group.value);
 }
 
+function renderMethodGroup(name, entries, axes, kind) {
+  get(name + "-results").hidden = !entries.length;
+  const plots = get(name + "-plots");
+  if (!entries.length) {
+    plots.replaceChildren();
+    return;
+  }
+  const radars = element("div", undefined, "radar-grid");
+  const cards = entries.map(entry => radar(entry, axes));
+  radars.append(...cards);
+  const details = element("div", undefined, "detail-grid");
+  const barPanel = element("section", undefined, "panel");
+  const barRows = element("div", undefined, "bars");
+  barRows.id = name + "-bars";
+  barRows.append(...bars(entries));
+  barPanel.append(element("h3", "Доля выполнения"), barRows);
+  const scorePanel = element("section", undefined, "panel");
+  const scroll = element("div", undefined, "table-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Точные показатели");
+  const scores = element("table");
+  const header = scores.createTHead().insertRow();
+  for (const label of [name === "model" ? "Модель · промпт" : "Метод",
+    "EF1", "SD-EF1", "EFX+", kind === "goods" ? "Польза" : "Стоимость"]) {
+    const cell = element("th", label);
+    cell.scope = "col";
+    header.append(cell);
+  }
+  scores.createTBody().append(...table(entries));
+  scroll.append(scores);
+  scorePanel.append(element("h3", "Точные показатели"), scroll);
+  details.append(barPanel, scorePanel);
+  plots.replaceChildren(radars, details);
+  radars.querySelectorAll("canvas").forEach(canvas => observer.observe(canvas));
+}
+
+function showPrompt() {
+  const prompt = promptExamples.get(promptChoice.value);
+  get("prompt-caption").textContent = prompt
+    ? [prompt.setting, groupLabels[prompt.group] || prompt.group, "base_id = " + prompt.base_id].join(" · ")
+    : "";
+  get("prompt-text").textContent = prompt?.text || "";
+}
+
+function renderPrompts(kind, entries) {
+  const methods = new Set(entries.map(entry => entry.method));
+  promptExamples = new Map();
+  for (const example of activeData.prompts) {
+    if (example.kind !== kind || example.setting !== size.value || !methods.has(example.method)) continue;
+    if (group.value && example.group !== group.value) continue;
+    if (!promptExamples.has(example.method)) promptExamples.set(example.method, example);
+  }
+  get("model-prompts").hidden = !promptExamples.size;
+  get("prompt-control").hidden = promptExamples.size < 2;
+  fillSelect(promptChoice, entries.filter(entry => promptExamples.has(entry.method))
+    .map(entry => [entry.method, entry.label]));
+  showPrompt();
+}
+
 function renderInteractive() {
   if (!activeData?.rows) return;
   const { files } = activeRun;
@@ -402,16 +472,17 @@ function renderInteractive() {
   get("selection").textContent = "Матриц на графиках — " + number.format(count) + " · " + size.value
     + (answers ? " · Ответов модели — " + number.format(answers) : "");
   const axes = get("extended").checked ? extendedAxes : paperAxes;
-  const entries = summarize(rows, activeData.modelNames);
+  const entries = summarize(rows);
   const hasReference = entries.some(entry => entry.method === "EF1-opt (exact)");
   get("reference").parentElement.hidden = !hasReference;
-  visible = entries.filter(entry => get("reference").checked || entry.method !== "EF1-opt (exact)" || entries.length === 1);
+  const shown = entries.filter(entry => get("reference").checked || entry.method !== "EF1-opt (exact)" || entries.length === 1);
+  visible = {
+    model: shown.filter(entry => entry.is_model),
+    algorithm: shown.filter(entry => !entry.is_model),
+  };
   observer.disconnect();
-  radars.replaceChildren(...visible.map(entry => radar(entry, axes)));
-  radars.querySelectorAll("canvas").forEach(canvas => observer.observe(canvas));
-  get("bars").replaceChildren(...bars(visible));
-  get("table").replaceChildren(...table(visible));
-  get("total-title").textContent = kind === "goods" ? "Польза" : "Стоимость";
+  renderPrompts(kind, visible.model);
+  for (const [name, methods] of Object.entries(visible)) renderMethodGroup(name, methods, axes, kind);
   const scheme = get("extended").checked ? "extended" : "paper";
   const pdf = scheme + "_radar_" + (kind === "goods" ? 1 : 2) + ".pdf";
   const fullView = !group.value && new Set(activeData.rows.map(row => row.setting)).size === 1;
@@ -491,7 +562,8 @@ function scalingTable(rows) {
   const body = data.createTBody();
   for (const row of rows) {
     const metric = metrics[row.metric]?.label || row.metric;
-    const cells = [row.setting, kinds[row.kind], row.method, metric,
+    const method = modelName(row.method) ? modelLabel(row.method) : row.method;
+    const cells = [row.setting, kinds[row.kind], method, metric,
       rateLabel(numeric(row.mean)), number.format(numeric(row.n_expected) ?? 0)];
     body.insertRow().append(...cells.map(value => element("td", value)));
   }
@@ -566,10 +638,13 @@ async function selectRun() {
   const { files } = run;
   const csv = key => files[key] ? fetchCsv(files[key]) : null;
   try {
-    const [rows, manifest, scaling, noEfx] = await Promise.all([
+    const [rows, manifest, modelDetails, scaling, noEfx] = await Promise.all([
       csv(scoresFile(files)),
       files["manifest.json"]
         ? request(files["manifest.json"]).then(response => response.json()).catch(() => null)
+        : null,
+      files["model_details.json"]
+        ? request(files["model_details.json"]).then(response => response.json()).catch(() => null)
         : null,
       csv("scaling_summary.csv"),
       csv("no_efx_chores.csv"),
@@ -580,7 +655,9 @@ async function selectRun() {
     const models = Array.isArray(manifest?.config?.models) ? manifest.config.models : [];
     activeData = {
       rows: scores?.length ? scores : null,
-      modelNames: new Map(models.map(model => [model.label, model.model || model.label])),
+      modelNames: new Map(Object.entries(modelDetails?.model_names ?? {})),
+      configuredModels: new Map(models.map(model => [model.label, model.model])),
+      prompts: Array.isArray(modelDetails?.prompts) ? modelDetails.prompts : [],
     };
     get("selection").textContent = "";
     get("filters").hidden = !activeData.rows;
@@ -597,7 +674,14 @@ async function selectRun() {
 
 function showRuns(preferred = runSelect.value) {
   const groups = [];
-  for (const [label, runs] of [["С компьютера", localRuns], ["GitHub", remoteRuns]]) {
+  const byType = groupBy(remoteRuns, run => {
+    if (run.files["model_details.json"]) return "С моделью";
+    if (/(?:^|[/_])algorithms(?:[_/]|$)/.test(run.id)) return "Алгоритмы";
+    return "Другие прогоны";
+  });
+  const sources = [["С компьютера", localRuns], ...["С моделью", "Алгоритмы", "Другие прогоны"]
+    .map(type => ["GitHub · " + type, byType.get(type) || []])];
+  for (const [label, runs] of sources) {
     if (!runs.length) continue;
     const options = element("optgroup");
     options.label = label + " · " + runs.length;
@@ -666,7 +750,12 @@ async function syncRuns() {
 for (const control of [group, size, get("extended"), get("reference"), ...kindControls]) {
   control.addEventListener("change", renderInteractive);
 }
-rate.addEventListener("change", () => get("bars").replaceChildren(...bars(visible)));
+rate.addEventListener("change", () => {
+  for (const [name, entries] of Object.entries(visible)) {
+    get(name + "-bars")?.replaceChildren(...bars(entries));
+  }
+});
+promptChoice.addEventListener("change", showPrompt);
 runSelect.addEventListener("change", selectRun);
 refresh.addEventListener("click", syncRuns);
 openFolder.hidden = !("webkitdirectory" in folderInput);

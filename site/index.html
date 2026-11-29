@@ -81,34 +81,32 @@
             <div class="chart-options">
               <label><input type="checkbox" id="extended"> Расширенные метрики</label>
               <label><input type="checkbox" id="reference"> EF1-opt</label>
-            </div>
-          </div>
-          <div class="radar-grid" id="radars"></div>
-
-          <div class="detail-grid">
-            <section class="panel" aria-labelledby="bars-title">
-              <div class="panel-head">
-                <h2 id="bars-title">Доля выполнения</h2>
-                <label class="sr-only" for="rate">Критерий на диаграмме</label>
+              <label>Доля выполнения
                 <select id="rate">
                   <option value="ef1">EF1</option>
                   <option value="sd_ef1">SD-EF1</option>
                   <option value="efx">EFX+</option>
                   <option value="po">PO</option>
                 </select>
-              </div>
-              <div id="bars" class="bars"></div>
-            </section>
-            <section class="panel" aria-labelledby="table-title">
-              <h2 id="table-title">Точные показатели</h2>
-              <div class="table-scroll" tabindex="0" role="region" aria-labelledby="table-title">
-                <table>
-                  <thead><tr><th scope="col">Метод</th><th scope="col">EF1</th><th scope="col">SD-EF1</th><th scope="col">EFX+</th><th scope="col" id="total-title">Польза</th></tr></thead>
-                  <tbody id="table"></tbody>
-                </table>
-              </div>
-            </section>
+              </label>
+            </div>
           </div>
+          <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
+            <h2 id="model-title">Модель</h2>
+            <details class="prompt-panel" id="model-prompts" hidden>
+              <summary>Промпт модели</summary>
+              <label class="field" id="prompt-control">Вариант
+                <select id="prompt-choice"></select>
+              </label>
+              <p class="chart-note" id="prompt-caption"></p>
+              <pre id="prompt-text" tabindex="0"></pre>
+            </details>
+            <div id="model-plots"></div>
+          </section>
+          <section class="method-results" id="algorithm-results" aria-labelledby="algorithm-title" hidden>
+            <h2 id="algorithm-title">Алгоритмы</h2>
+            <div id="algorithm-plots"></div>
+          </section>
         </div>
         <div id="report" hidden></div>
         <div class="downloads" id="downloads" aria-label="Файлы прогона"></div>
