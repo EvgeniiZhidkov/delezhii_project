@@ -901,6 +901,8 @@ async function syncRuns() {
 
 const scalingExplorer = new ScalingExplorer(loadScalingRows, scalingRun);
 
+get("worked-round-robin-method").replaceChildren(algorithmButton("Round-Robin", "goods"));
+
 const exampleToggle = get("example-toggle");
 let puzzleRemoved = false;
 exampleToggle.hidden = false;
