@@ -30,6 +30,15 @@ const kinds = { goods: "Блага", chores: "Обязанности" };
 const kindControls = [...document.querySelectorAll('input[name="kind"]')];
 const rate = get("rate");
 const promptChoice = get("prompt-choice");
+const rateDescriptions = {
+  ef1: "Доля дележей, в которых зависть исчезает после одного удаления. Например, 80% означает, что проверку прошли 8 дележей из 10.",
+  sd_ef1: "Доля дележей, которые проходят EF1 при любых оценках, сохраняющих порядок предпочтений участников.",
+  efx: {
+    goods: "Доля дележей, в которых зависть исчезает после удаления любого чужого блага с положительной оценкой.",
+    chores: "Доля дележей, в которых зависть исчезает после удаления любой своей обязанности с положительной стоимостью.",
+  },
+  po: "Доля дележей, для которых нельзя улучшить результат одного участника без ухудшения результата другого.",
+};
 const settings = new WeakMap();
 const observer = new ResizeObserver(entries => {
   for (const { target } of entries) drawRadar(target);
@@ -85,6 +94,11 @@ function algorithmButton(method, kind, { icon = false } = {}) {
 
 function methodTitle(entry, kind) {
   return (!entry.is_model && algorithmButton(entry.method, kind)) || element("span", entry.label);
+}
+
+function showRateDescription(kind) {
+  const description = rateDescriptions[rate.value];
+  get("rate-description").textContent = typeof description === "string" ? description : description?.[kind] || "";
 }
 
 function drawRadar(canvas) {
@@ -251,16 +265,17 @@ function downloadLink(path, label, filename) {
 
 const repository = "EvgeniiZhidkov/delezhii_project";
 const api = "https://api.github.com/repos/" + repository;
+const pilotRun = "runs/3x6_5matrices_gpt-6.1-sol_4prompts";
 const scalingRun = "runs/10sizes-3x6-to-10x50_1000matrices_algorithms";
 const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv)$/;
 const groupLabels = {
-  paper: "Общая шкала (paper)",
+  paper: "Похожие предпочтения (paper)",
   uniform: "Независимые оценки (uniform)",
-  "r=2": "Два уровня (1 и 2)",
-  "r=5": "Два уровня (1 и 5)",
-  "r=10": "Два уровня (1 и 10)",
-  no_ef: "Без EF",
-  no_efx: "Без EFX",
+  "r=2": "Оценки 1 и 2",
+  "r=5": "Оценки 1 и 5",
+  "r=10": "Оценки 1 и 10",
+  no_ef: "Зависть неизбежна (no_ef)",
+  no_efx: "EFX+ недостижима (no_efx)",
 };
 const fields = [...Object.keys(metrics), "ef1", "efx", "po", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
@@ -272,16 +287,49 @@ const reportFiles = [
 const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
 const scoresFile = files => files["results.csv"] ? "results.csv" : "public_results.csv";
 
+const plural = new Intl.PluralRules("ru");
+
+function quantity(count, one, few, many) {
+  const category = plural.select(count);
+  return number.format(count) + " " + (category === "one" ? one : category === "few" ? few : many);
+}
+
+function runTitle(id) {
+  const names = {
+    [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 промпта",
+    [scalingRun]: "Алгоритмы · 1 000 матриц · 10 размеров",
+    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера без EFX+",
+    "runs/legacy_3x6_reports/algorithms_3x6_n20": "Архивный отчёт · алгоритмы · 3×6",
+    "runs/legacy_3x6_reports/model_gpt-6.1-sol": "Архивный отчёт · gpt-6.1-sol · 3×6",
+    "runs/legacy_3x6_100matrices_algorithms": "Архив · алгоритмы · 100 матриц 3×6",
+    "runs/legacy_3x6_25matrices_gpt-6.1-sol": "Архив · gpt-6.1-sol · 25 матриц 3×6",
+  };
+  if (Object.hasOwn(names, id)) return names[id];
+  const folder = id.split("/").at(-1);
+  if (folder === "scaling_no_ef") return "Сводка по размерам · матрицы без EF";
+  const match = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T\d{6}_([a-f\d]+)$/.exec(folder);
+  if (!match) return folder.replaceAll("_", " · ");
+  const [, shape, count, tags, , month, day, key] = match;
+  const sizes = /^(\d+)sizes-/.exec(shape);
+  const size = sizes ? quantity(Number(sizes[1]), "размер", "размера", "размеров") : shape.replace("x", "×");
+  const descriptors = tags.split("_");
+  const mode = descriptors.includes("algorithms") ? "Алгоритмы"
+    : descriptors.find(tag => /^(gpt|claude|gemini)-/i.test(tag)) || "Модель";
+  const special = descriptors.includes("no-efx") ? " · без EFX+" : descriptors.includes("no-ef") ? " · без EF" : "";
+  return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special,
+    day + "." + month + " · " + key.slice(0, 4)].join(" · ");
+}
+
 function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
   const folders = new Map();
   for (const blob of blobs) {
     const { path, sha } = blob;
     const match = /^runs\/(.+)\/([^/]+)$/.exec(path);
     if (!match) continue;
-    const [, name, filename] = match;
+    const [, , filename] = match;
     if (!fileTypes.test(filename)) continue;
     const id = path.slice(0, -filename.length - 1);
-    if (!folders.has(id)) folders.set(id, { id, label: name.replaceAll("_", " · "), files: {}, versions: [] });
+    if (!folders.has(id)) folders.set(id, { id, label: runTitle(id), files: {}, versions: [] });
     const folder = folders.get(id);
     folder.files[filename] = blob;
     folder.versions.push(sha ? path + ":" + sha : path);
@@ -385,7 +433,7 @@ function showOverview(rows, scaling, noEfx) {
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const modelRows = (rows || []).filter(row => row.source === "model");
   const promptCount = new Set(modelRows.map(row => row.prompt_variant).filter(Boolean)).size;
-  get("intro-size-label").textContent = counts.size === 1 ? "Размер матрицы" : "Размеров матриц";
+  get("intro-size-label").textContent = counts.size === 1 ? "Участники × позиции" : "Размеров задач";
   get("intro-size").textContent = counts.size === 1
     ? counts.keys().next().value.replace("×", " × ") : number.format(counts.size);
   get("intro-count").textContent = number.format(total);
@@ -469,7 +517,7 @@ function updateFilters() {
   fillSelect(size, sizes.map(value => [value, value]));
   const bySize = domain.filter(row => row.setting === size.value);
   const groups = [...new Set(bySize.map(row => row.group))];
-  fillSelect(group, [["", "Все типы входов"], ...groups.map(key => [key, groupLabels[key] || key])]);
+  fillSelect(group, [["", "Все группы оценок"], ...groups.map(key => [key, groupLabels[key] || key])]);
   get("size-field").hidden = sizes.length === 1;
   get("group-field").hidden = groups.length === 1;
   return bySize.filter(row => !group.value || row.group === group.value);
@@ -482,15 +530,28 @@ function renderMethodGroup(name, entries, axes, kind) {
     plots.replaceChildren();
     return;
   }
+  const radarDetails = element("details", undefined, "radar-details");
+  radarDetails.open = Array.from(plots.children).some(node => node.className === "radar-details" && node.open);
   const radars = element("div", undefined, "radar-grid");
   const cards = entries.map(entry => radar(entry, axes, kind));
   radars.append(...cards);
+  const legend = element("div", undefined, "legend");
+  for (const [type, label] of [["fairness", "Справедливость"], ["efficiency", "Эффективность"]]) {
+    const item = element("span");
+    item.append(element("i", undefined, type), element("span", label));
+    legend.append(item);
+  }
+  radarDetails.append(
+    element("summary", "Радар · все показатели"), legend,
+    element("p", "Каждая ось — отдельный показатель. Чем ближе точка к краю, тем выше оценка.", "chart-note"),
+    radars,
+  );
   const details = element("div", undefined, "detail-grid");
   const barPanel = element("section", undefined, "panel");
   const barRows = element("div", undefined, "bars");
   barRows.id = name + "-bars";
   barRows.append(...bars(entries, kind));
-  barPanel.append(element("h3", "Доля выполнения"), barRows);
+  barPanel.append(element("h3", "Сколько дележей прошло проверку"), barRows);
   const scorePanel = element("section", undefined, "panel");
   const scroll = element("div", undefined, "table-scroll");
   scroll.tabIndex = 0;
@@ -508,7 +569,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   scroll.append(scores);
   scorePanel.append(element("h3", "Точные показатели"), scroll);
   details.append(barPanel, scorePanel);
-  plots.replaceChildren(radars, details);
+  plots.replaceChildren(details, radarDetails);
   radars.querySelectorAll("canvas").forEach(canvas => observer.observe(canvas));
 }
 
@@ -543,8 +604,14 @@ function renderInteractive() {
   visibleKind = kind;
   const count = new Set(rows.map(instanceKey)).size;
   const answers = rows.filter(row => row.source === "model").length;
-  get("selection").textContent = "Матриц на графиках — " + number.format(count) + " · " + size.value
+  const [agents, items] = size.value.split("×").map(Number);
+  const dimensions = Number.isFinite(agents) && Number.isFinite(items)
+    ? quantity(agents, "участник", "участника", "участников") + " · " +
+      quantity(items, "позиция", "позиции", "позиций")
+    : size.value;
+  get("selection").textContent = "Матриц на графиках — " + number.format(count) + " · " + dimensions
     + (answers ? " · Ответов модели — " + number.format(answers) : "");
+  showRateDescription(kind);
   const axes = get("extended").checked ? extendedAxes : paperAxes;
   const entries = summarize(rows);
   const hasReference = entries.some(entry => entry.method === "EF1-opt (exact)");
@@ -719,6 +786,9 @@ async function selectRun() {
   get("downloads").replaceChildren();
   observer.disconnect();
   get("selection").textContent = run ? "Загрузка результатов…" : "Опубликованных прогонов пока нет.";
+  const folder = get("run-folder");
+  folder.hidden = !run;
+  folder.textContent = run ? run.id.replace(/^local:/, "") : "";
   if (!run) return;
 
   const { files } = run;
@@ -768,7 +838,9 @@ function showRuns(preferred = runSelect.value) {
     groups.push(options);
   }
   runSelect.replaceChildren(...(groups.length ? groups : [new Option("Нет прогонов", "")]));
-  if ([...localRuns, ...remoteRuns].some(run => run.id === preferred)) runSelect.value = preferred;
+  const ids = new Set([...localRuns, ...remoteRuns].map(run => run.id));
+  if (ids.has(preferred)) runSelect.value = preferred;
+  else if (ids.has(pilotRun)) runSelect.value = pilotRun;
   runSelect.disabled = !groups.length;
   scalingExplorer.setRuns([...remoteRuns, ...localRuns]);
   showScalingOverview();
@@ -829,10 +901,31 @@ async function syncRuns() {
 
 const scalingExplorer = new ScalingExplorer(loadScalingRows, scalingRun);
 
-for (const control of [group, size, get("extended"), get("reference"), ...kindControls]) {
+const exampleToggle = get("example-toggle");
+let puzzleRemoved = false;
+exampleToggle.hidden = false;
+exampleToggle.addEventListener("click", () => {
+  puzzleRemoved = !puzzleRemoved;
+  exampleToggle.setAttribute("aria-pressed", String(puzzleRemoved));
+  exampleToggle.textContent = puzzleRemoved ? "Вернуть пазл" : "Убрать пазл";
+  get("example-extra").setAttribute("data-removed", String(puzzleRemoved));
+  get("example-verdict").textContent = puzzleRemoved
+    ? "У Бори осталось 2 балла. Аня предпочитает свою книгу. Эта пара проходит проверку EF1."
+    : "4 больше 3. Аня предпочитает набор Бори.";
+});
+
+for (const control of [group, size, get("reference"), ...kindControls]) {
   control.addEventListener("change", renderInteractive);
 }
+get("extended").addEventListener("change", () => {
+  for (const name of ["model", "algorithm"]) {
+    const details = Array.from(get(name + "-plots").children).find(node => node.className === "radar-details");
+    if (details) details.open = true;
+  }
+  renderInteractive();
+});
 rate.addEventListener("change", () => {
+  showRateDescription(visibleKind);
   for (const [name, entries] of Object.entries(visible)) {
     get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
   }

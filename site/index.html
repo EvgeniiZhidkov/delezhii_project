@@ -13,12 +13,12 @@
 <body>
   <header class="site-header">
     <nav class="wrap topbar" aria-label="Навигация">
-      <a class="brand" href="#compare" aria-label="E1. К выбору прогона">E1</a>
+      <a class="brand" href="#intro-title" aria-label="E1. К началу страницы">E1</a>
       <div class="nav-links">
-        <a href="#compare">Прогоны</a>
-        <a href="#charts">Радары</a>
-        <a href="#scaling">По n и m</a>
-        <a href="#method">Метрики</a>
+        <a href="#example">Пример</a>
+        <a href="#compare">Результаты</a>
+        <a href="#scaling">Размер задачи</a>
+        <a href="#method">Словарь</a>
         <a href="https://github.com/EvgeniiZhidkov/delezhii_project">GitHub ↗</a>
       </div>
     </nav>
@@ -29,44 +29,80 @@
       <div class="wrap hero-grid">
         <div>
           <h1 id="intro-title">Справедливый делёж <em>благ и обязанностей</em></h1>
-          <p>Как меняется результат, если те же оценки означают ценность предметов или затраты на работы? Сравниваем языковую модель и алгоритмы на одинаковых входах.</p>
-          <a class="hero-link" href="#compare">Открыть сравнение <span aria-hidden="true">↓</span></a>
+          <p>Как распределить вещи или работу между людьми с разными предпочтениями? Мы даём модели и алгоритмам одни и те же задачи и проверяем, насколько справедливым и эффективным получился делёж.</p>
+          <div class="hero-actions">
+            <a class="hero-link" href="#example">Начать с примера <span aria-hidden="true">↓</span></a>
+            <a href="#compare">Сразу к результатам</a>
+          </div>
         </div>
         <dl class="hero-stats" id="intro-stats" aria-label="Выбранный прогон" hidden>
           <div><dt id="intro-size-label">Размер матрицы</dt><dd id="intro-size"></dd></div>
-          <div><dt>Входных матриц</dt><dd id="intro-count"></dd></div>
+          <div><dt>Таблиц с оценками</dt><dd id="intro-count"></dd></div>
           <div id="intro-model"><dt>Ответов модели</dt><dd id="intro-answers"></dd></div>
-          <div id="intro-prompts"><dt>Вариантов промпта</dt><dd id="intro-variants"></dd></div>
+          <div id="intro-prompts"><dt>Вариантов инструкции</dt><dd id="intro-variants"></dd></div>
         </dl>
       </div>
     </section>
 
-    <section class="wrap comparison" id="compare" aria-label="Прогоны">
+    <section class="wrap example-section" id="example" aria-labelledby="example-title">
+      <div class="example-intro">
+        <h2 id="example-title">Как проверяем справедливость</h2>
+        <p>Аня получила книгу, а Боря — игру и пазл. Аня оценивает книгу в 3 балла, игру и пазл — по 2. В её глазах набор Бори стоит 4 балла, поэтому она ему завидует.</p>
+        <p>Проверка <strong>EF1</strong> разрешает мысленно убрать одну вещь из набора Бори. При распределении обязанностей участник мысленно убирает одну работу из своего набора и сравнивает оставшиеся затраты с чужими. В эксперименте проверяем так все пары участников.</p>
+        <a class="example-link" href="#compare">Перейти к результатам эксперимента ↓</a>
+      </div>
+      <div class="example-card">
+        <h3>Два набора глазами Ани</h3>
+        <div class="example-bundles">
+          <div class="example-bundle">
+            <span>Аня</span>
+            <span class="example-item">Книга <strong>3</strong></span>
+          </div>
+          <div class="example-bundle">
+            <span>Боря</span>
+            <span class="example-item">Игра <strong>2</strong></span>
+            <span class="example-item" id="example-extra">Пазл <strong>2</strong></span>
+          </div>
+        </div>
+        <button type="button" id="example-toggle" aria-pressed="false" hidden>Убрать пазл</button>
+        <p class="example-verdict" id="example-verdict" aria-live="polite">4 больше 3. Аня предпочитает набор Бори.</p>
+      </div>
+    </section>
+
+    <section class="wrap comparison" id="compare" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Результаты эксперимента</h2>
+      <p class="section-lead">Выбери набор задач, чтобы сравнить дележи модели и алгоритмов. Размер 3×6 означает 3 участников и 6 вещей или работ.</p>
       <div class="run-controls">
-        <label class="field">Прогон
+        <label class="field">Набор задач (прогон)
           <select id="run" disabled><option>Загрузка…</option></select>
         </label>
-        <button type="button" id="refresh">Обновить список</button>
-        <button type="button" id="open-folder" hidden>Открыть папку с компьютера</button>
-        <input type="file" id="local-folder" webkitdirectory hidden>
       </div>
+      <details class="run-tools">
+        <summary>Файлы и обновление списка</summary>
+        <p class="chart-note" id="run-folder" hidden></p>
+        <div>
+          <button type="button" id="refresh">Обновить список</button>
+          <button type="button" id="open-folder" hidden>Открыть папку с компьютера</button>
+          <input type="file" id="local-folder" webkitdirectory hidden>
+        </div>
+      </details>
       <p class="selection" id="sync-status" role="status" hidden></p>
       <p class="selection" id="folder-status" role="status" hidden></p>
       <noscript><p><a href="https://github.com/EvgeniiZhidkov/delezhii_project/tree/main/runs">Файлы прогонов в GitHub ↗</a></p></noscript>
       <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
         <fieldset class="mode">
-          <legend>Что делим</legend>
+          <legend>Что распределяем</legend>
           <div class="segments">
             <input type="radio" name="kind" value="goods" id="goods" checked>
-            <label for="goods">Блага</label>
+            <label for="goods">Вещи (блага)</label>
             <input type="radio" name="kind" value="chores" id="chores">
-            <label for="chores">Обязанности</label>
+            <label for="chores">Работу (обязанности)</label>
           </div>
         </fieldset>
-        <label class="field" id="size-field">Размер
+        <label class="field" id="size-field">Участники × позиции
           <select id="size"></select>
         </label>
-        <label class="field" id="group-field">Тип входов
+        <label class="field" id="group-field">Как заданы оценки
           <select id="group"></select>
         </label>
       </div>
@@ -75,27 +111,24 @@
       <div id="charts">
         <div id="interactive" hidden>
           <div class="chart-heading">
-            <div class="legend" aria-label="Условные обозначения">
-              <span><i class="fairness"></i>Справедливость</span>
-              <span><i class="efficiency"></i>Эффективность</span>
-            </div>
             <div class="chart-options">
-              <label><input type="checkbox" id="extended"> Расширенные метрики</label>
-              <label><input type="checkbox" id="reference"> EF1-opt</label>
-              <label>Доля выполнения
-                <select id="rate">
-                  <option value="ef1">EF1</option>
-                  <option value="sd_ef1">SD-EF1</option>
-                  <option value="efx">EFX+</option>
-                  <option value="po">PO</option>
+              <label>Что проверяем
+                <select id="rate" aria-describedby="rate-description">
+                  <option value="ef1">Зависть после одного удаления (EF1)</option>
+                  <option value="sd_ef1">Сравнение по порядку предпочтений (SD-EF1)</option>
+                  <option value="efx">Зависть после любого удаления (EFX+)</option>
+                  <option value="po">Можно ли улучшить делёж (PO)</option>
                 </select>
               </label>
+              <label><input type="checkbox" id="extended"> Больше осей на радаре</label>
+              <label><input type="checkbox" id="reference"> Показать точный ориентир EF1-opt</label>
             </div>
           </div>
+          <p class="chart-note" id="rate-description"></p>
           <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
             <h2 id="model-title">Модель</h2>
             <details class="prompt-panel" id="model-prompts" hidden>
-              <summary>Промпт модели</summary>
+              <summary>Инструкция для модели (промпт)</summary>
               <label class="field" id="prompt-control">Вариант
                 <select id="prompt-choice"></select>
               </label>
@@ -115,15 +148,16 @@
     </section>
 
     <section class="wrap scaling-section" id="scaling" aria-labelledby="scaling-title">
-      <h2 id="scaling-title">Зависимость от n и m</h2>
+      <h2 id="scaling-title">Как влияет размер задачи</h2>
+      <p class="section-lead">Слева меняется число участников, справа — число вещей или работ. Наведи на точку или коснись её, чтобы увидеть результат для конкретного размера.</p>
       <div class="scaling-controls" id="scaling-controls">
         <label class="field">Прогон
           <select id="scaling-run" disabled></select>
         </label>
-        <label class="field">Задача
+        <label class="field">Что распределяем
           <select id="scaling-kind" disabled></select>
         </label>
-        <label class="field">Метрика
+        <label class="field">Что сравниваем
           <select id="scaling-metric" disabled></select>
         </label>
         <label class="interval-toggle"><input id="scaling-intervals" type="checkbox" checked> 95%-е интервалы</label>
@@ -160,8 +194,8 @@
 
     <section class="method-section" id="method" aria-labelledby="method-title">
       <div class="wrap">
-        <h2 id="method-title">Метрики</h2>
-        <p>Радар показывает средние значения. Доля выполнения учитывает точную проверку каждого дележа.</p>
+        <h2 id="method-title">Словарь метрик</h2>
+        <p>Доля выполнения показывает, как часто делёж проходит проверку. Приближение показывает, насколько близко он к выполнению условия.</p>
         <div class="method-grid">
           <dl>
             <div><dt>EF</dt><dd>Никто не завидует другому участнику.</dd></div>
