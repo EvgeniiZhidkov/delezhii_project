@@ -49,7 +49,7 @@
         <h2 id="example-title">Как проверяем справедливость</h2>
         <p>Аня получила книгу, а Боря — игру и пазл. Аня оценивает книгу в 3 балла, игру и пазл — по 2. В её глазах набор Бори стоит 4 балла, поэтому она ему завидует.</p>
         <p>Проверка <strong>EF1</strong> разрешает мысленно убрать одну вещь из набора Бори. При распределении обязанностей участник мысленно убирает одну работу из своего набора и сравнивает оставшиеся затраты с чужими. В эксперименте проверяем так все пары участников.</p>
-        <a class="example-link" href="#compare">Перейти к результатам эксперимента ↓</a>
+        <a class="example-link" href="#worked-case">Разобрать задачу из эксперимента ↓</a>
       </div>
       <div class="example-card">
         <h3>Два набора глазами Ани</h3>
@@ -66,6 +66,54 @@
         </div>
         <button type="button" id="example-toggle" aria-pressed="false" hidden>Убрать пазл</button>
         <p class="example-verdict" id="example-verdict" aria-live="polite">4 больше 3. Аня предпочитает набор Бори.</p>
+      </div>
+    </section>
+
+    <section class="wrap worked-case" id="worked-case" aria-labelledby="worked-case-title">
+      <h2 id="worked-case-title">Одна задача из эксперимента</h2>
+      <p class="section-lead">Три человека делят шесть вещей. Каждый оценивает каждую вещь в 1 или 2 балла. Модель получает задание добиться максимальной общей пользы, а Round-Robin раздаёт вещи по очереди.</p>
+
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица оценок">
+        <table class="worked-weights">
+          <caption>Оценки участников</caption>
+          <thead>
+            <tr><th scope="col">Участник</th><th scope="col">Вещь 1</th><th scope="col">Вещь 2</th><th scope="col">Вещь 3</th><th scope="col">Вещь 4</th><th scope="col">Вещь 5</th><th scope="col">Вещь 6</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">У1</th><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td><td>2</td></tr>
+            <tr class="worked-focus"><th scope="row">У2</th><td>2</td><td>1</td><td>2</td><td>1</td><td>2</td><td>2</td></tr>
+            <tr><th scope="row">У3</th><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="worked-results">
+        <article class="panel worked-result" id="worked-model" aria-labelledby="worked-model-title">
+          <h3 id="worked-model-title">Модель gpt-6.1-sol</h3>
+          <p class="worked-verdict" data-passed="false">EF1 не пройдена</p>
+          <dl class="worked-bundles" aria-label="Номера полученных вещей">
+            <div><dt>У1</dt><dd>Вещи 1, 2, 4, 6</dd></div>
+            <div><dt>У2</dt><dd>Вещь 5</dd></div>
+            <div><dt>У3</dt><dd>Вещь 3</dd></div>
+          </dl>
+          <p><strong>Посмотрим глазами У2.</strong> Своя вещь стоит 2 балла, вещи У1 — 6 баллов. Убираем из набора У1 одну из самых ценных вещей, например вещь 1. Остаётся <strong>4 балла против 2</strong>. Зависть сохраняется даже после лучшего удаления.</p>
+        </article>
+        <article class="panel worked-result" id="worked-round-robin" aria-labelledby="worked-round-robin-title">
+          <h3 id="worked-round-robin-title">Алгоритм Round-Robin</h3>
+          <p class="worked-verdict" data-passed="true">EF1 пройдена</p>
+          <dl class="worked-bundles" aria-label="Номера полученных вещей">
+            <div><dt>У1</dt><dd>Вещи 1, 2</dd></div>
+            <div><dt>У2</dt><dd>Вещи 3, 5</dd></div>
+            <div><dt>У3</dt><dd>Вещи 4, 6</dd></div>
+          </dl>
+          <p><strong>Снова смотрим глазами У2.</strong> Его вещи стоят <strong>4 балла</strong>, а каждый чужой набор — 3. У1 и У3 оценивают свои наборы в 3 балла. Если убрать самую ценную вещь из любого чужого набора, останется 1 балл по их оценкам. Все пары проходят EF1.</p>
+        </article>
+      </div>
+
+      <p class="section-lead">На этой задаче общая польза у модели выше — 120 против 115. Для этой метрики мы сначала пересчитываем оценки каждого участника так, чтобы их сумма по всем вещам была равна 100.</p>
+      <div class="worked-links">
+        <a href="#compare">К результатам по всем задачам ↓</a>
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/runs/3x6_5matrices_gpt-6.1-sol_4prompts/journal.jsonl#L33-L39">Исходный делёж в журнале ↗</a>
       </div>
     </section>
 
