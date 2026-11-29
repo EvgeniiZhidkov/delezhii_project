@@ -280,6 +280,10 @@ async function fetchCsv(url) {
   return parseCsv(await (await request(url)).text());
 }
 
+function optionalJson(url) {
+  return url ? request(url).then(response => response.json()).catch(() => null) : null;
+}
+
 function numeric(value) {
   if (value === "True") return 1;
   if (value === "False") return 0;
@@ -344,14 +348,34 @@ function showOverview(rows, scaling, noEfx) {
   get("intro-stats").hidden = false;
 }
 
-function modelName(method) {
-  const alias = method.split(" · ")[0];
-  return activeData.modelNames.get(method) || activeData.configuredModels.get(alias);
+function modelMetadata(manifest, details) {
+  const models = Array.isArray(manifest?.config?.models) ? manifest.config.models : [];
+  return {
+    modelNames: new Map(Object.entries(details?.model_names ?? {})),
+    configuredModels: new Map(models.map(model => [model.label, model.model])),
+    prompts: Array.isArray(details?.prompts) ? details.prompts : [],
+  };
 }
 
-function modelLabel(method) {
+function modelName(method, data = activeData) {
+  const alias = method.split(" · ")[0];
+  return data.modelNames.get(method) || data.configuredModels.get(alias);
+}
+
+function modelLabel(method, data = activeData) {
   const [, ...variants] = method.split(" · ");
-  return [modelName(method) || "Название модели неизвестно", ...variants].join(" · ");
+  return [modelName(method, data) || "Название модели неизвестно", ...variants].join(" · ");
+}
+
+async function loadScalingRows(run) {
+  const [rows, manifest, details] = await Promise.all([
+    fetchCsv(run.files["scaling_summary.csv"]),
+    optionalJson(run.files["manifest.json"]),
+    optionalJson(run.files["model_details.json"]),
+  ]);
+  const data = modelMetadata(manifest, details);
+  return rows.map(row => modelName(row.method, data)
+    ? { ...row, method: modelLabel(row.method, data) } : row);
 }
 
 function summarize(rows) {
@@ -535,8 +559,9 @@ function showScalingOverview() {
   const container = get("scaling-overview");
   const run = [...remoteRuns, ...localRuns].find(({ id, files }) =>
     (id === scalingRun || id === "local:" + scalingRun) && files["scaling_paper_goods.png"]);
+  get("scaling-static").hidden = !run;
   if (!run) {
-    container.replaceChildren(element("p", "Графики не загрузились.", "chart-note"));
+    container.replaceChildren();
     return;
   }
   container.replaceChildren(element("p", "1 000 матриц · 10 размеров · Слева меняется n при m = 15, справа — m при n = 5.", "chart-note"));
@@ -581,17 +606,23 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
     report.append(element("h2", "Масштабирование по n и m"));
     const stats = (count ? number.format(count) + " матриц · " : "") + sizes.size + " размеров";
     report.append(element("p", stats, "chart-note"));
-    if (activeRun.id === scalingRun || activeRun.id === "local:" + scalingRun) {
-      const link = element("a", "Графики по n и m ↓", "chart-note");
+    const runId = activeRun.id;
+    if ([...groupBy(scaling, row => row.kind).values()].some(rows =>
+      scalingSlices(rows, "n_agents", "n_items").size || scalingSlices(rows, "n_items", "n_agents").size)) {
+      const link = element("a", "Интерактивные графики по n и m ↓", "chart-note");
       link.href = "#scaling";
+      link.addEventListener("click", () => scalingExplorer.selectRun(runId));
       report.append(link);
-    } else if (Object.keys(files).some(name => name.endsWith(".png"))) {
-      appendScalingFigures(report, files);
-    } else {
-      const details = element("details", undefined, "report-details");
-      details.open = !hasResults;
-      details.append(element("summary", "Сводка по размерам"), scalingTable(scaling));
-      report.append(details);
+    }
+    if (runId !== scalingRun && runId !== "local:" + scalingRun) {
+      if (Object.keys(files).some(name => name.endsWith(".png"))) {
+        appendScalingFigures(report, files);
+      } else {
+        const details = element("details", undefined, "report-details");
+        details.open = !hasResults;
+        details.append(element("summary", "Сводка по размерам"), scalingTable(scaling));
+        report.append(details);
+      }
     }
   }
   if (noEfx?.length) {
@@ -640,24 +671,17 @@ async function selectRun() {
   try {
     const [rows, manifest, modelDetails, scaling, noEfx] = await Promise.all([
       csv(scoresFile(files)),
-      files["manifest.json"]
-        ? request(files["manifest.json"]).then(response => response.json()).catch(() => null)
-        : null,
-      files["model_details.json"]
-        ? request(files["model_details.json"]).then(response => response.json()).catch(() => null)
-        : null,
+      optionalJson(files["manifest.json"]),
+      optionalJson(files["model_details.json"]),
       csv("scaling_summary.csv"),
       csv("no_efx_chores.csv"),
     ]);
     if (id !== loadId) return;
     const scores = rows?.filter(row => row.setting && row.method && Object.hasOwn(kinds, row.kind));
     if (!scores?.length && !scaling?.length && !noEfx?.length) throw new Error("Empty run");
-    const models = Array.isArray(manifest?.config?.models) ? manifest.config.models : [];
     activeData = {
       rows: scores?.length ? scores : null,
-      modelNames: new Map(Object.entries(modelDetails?.model_names ?? {})),
-      configuredModels: new Map(models.map(model => [model.label, model.model])),
-      prompts: Array.isArray(modelDetails?.prompts) ? modelDetails.prompts : [],
+      ...modelMetadata(manifest, modelDetails),
     };
     get("selection").textContent = "";
     get("filters").hidden = !activeData.rows;
@@ -691,6 +715,7 @@ function showRuns(preferred = runSelect.value) {
   runSelect.replaceChildren(...(groups.length ? groups : [new Option("Нет прогонов", "")]));
   if ([...localRuns, ...remoteRuns].some(run => run.id === preferred)) runSelect.value = preferred;
   runSelect.disabled = !groups.length;
+  scalingExplorer.setRuns([...remoteRuns, ...localRuns]);
   showScalingOverview();
   selectRun();
 }
@@ -746,6 +771,8 @@ async function syncRuns() {
     refresh.disabled = false;
   }
 }
+
+const scalingExplorer = new ScalingExplorer(loadScalingRows, scalingRun);
 
 for (const control of [group, size, get("extended"), get("reference"), ...kindControls]) {
   control.addEventListener("change", renderInteractive);

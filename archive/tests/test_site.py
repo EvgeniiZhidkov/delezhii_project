@@ -35,14 +35,17 @@ class DashboardTests(unittest.TestCase):
 
     def test_page_loads_assets_versioned_by_content(self):
         script = (self.output / "app.js").read_bytes()
+        scaling = (self.output / "scaling.js").read_bytes()
         stylesheet = (self.output / "style.css").read_bytes()
         payload = (self.output / "data.json").read_bytes()
-        revision = hashlib.sha256(payload + script + stylesheet).hexdigest()[:12]
+        revision = hashlib.sha256(payload + script + scaling + stylesheet).hexdigest()[:12]
         html = (self.output / "index.html").read_text(encoding="utf-8")
 
         self.assertIn(f'src="app-{revision}.js" data-results="data-{revision}.json"', html)
+        self.assertIn(f'src="scaling-{revision}.js"', html)
         self.assertIn(f'href="style-{revision}.css"', html)
         self.assertEqual((self.output / f"app-{revision}.js").read_bytes(), script)
+        self.assertEqual((self.output / f"scaling-{revision}.js").read_bytes(), scaling)
         self.assertEqual((self.output / f"style-{revision}.css").read_bytes(), stylesheet)
         self.assertEqual((self.output / f"data-{revision}.json").read_bytes(), payload)
 

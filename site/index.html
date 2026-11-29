@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#18382b">
   <title>E1 — Справедливый делёж</title>
   <link rel="stylesheet" href="style.css">
+  <script src="scaling.js" defer></script>
   <script src="app.js" data-results="data.json" defer></script>
 </head>
 <body>
@@ -115,9 +116,46 @@
 
     <section class="wrap scaling-section" id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Зависимость от n и m</h2>
-      <div id="scaling-overview">
-        <p class="chart-note">Загрузка графиков…</p>
+      <div class="scaling-controls" id="scaling-controls">
+        <label class="field">Прогон
+          <select id="scaling-run" disabled></select>
+        </label>
+        <label class="field">Задача
+          <select id="scaling-kind" disabled></select>
+        </label>
+        <label class="field">Метрика
+          <select id="scaling-metric" disabled></select>
+        </label>
+        <label class="interval-toggle"><input id="scaling-intervals" type="checkbox" checked> 95%-е интервалы</label>
       </div>
+      <p class="chart-note" id="scaling-status" role="status">Загрузка графиков…</p>
+      <div class="series-legend" id="scaling-legend" aria-label="Методы" hidden></div>
+      <div class="scaling-charts" id="scaling-interactive" hidden>
+        <section class="scaling-panel" id="scaling-n" aria-labelledby="scaling-n-title" hidden>
+          <div class="scaling-panel-head">
+            <h3 id="scaling-n-title">Число участников <var>n</var></h3>
+            <label class="field">Число позиций <var>m</var>
+              <select id="scaling-fixed-m"></select>
+            </label>
+          </div>
+          <canvas id="scaling-n-canvas" tabindex="0" aria-label="График по n. Клавиши влево и вправо выбирают точку."></canvas>
+          <div class="scaling-point" id="scaling-n-point" aria-live="polite"></div>
+        </section>
+        <section class="scaling-panel" id="scaling-m" aria-labelledby="scaling-m-title" hidden>
+          <div class="scaling-panel-head">
+            <h3 id="scaling-m-title">Число позиций <var>m</var></h3>
+            <label class="field">Число участников <var>n</var>
+              <select id="scaling-fixed-n"></select>
+            </label>
+          </div>
+          <canvas id="scaling-m-canvas" tabindex="0" aria-label="График по m. Клавиши влево и вправо выбирают точку."></canvas>
+          <div class="scaling-point" id="scaling-m-point" aria-live="polite"></div>
+        </section>
+      </div>
+      <details id="scaling-static" hidden>
+        <summary>Готовые рисунки для статьи</summary>
+        <div id="scaling-overview"></div>
+      </details>
     </section>
 
     <section class="method-section" id="method" aria-labelledby="method-title">

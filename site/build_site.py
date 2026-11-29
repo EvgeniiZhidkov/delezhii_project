@@ -45,21 +45,20 @@ def main():
     if SITE.is_relative_to(output):
         parser.error("--output must be a separate directory")
     output.mkdir(parents=True, exist_ok=True)
-    for filename in ("app.js", "style.css"):
-        shutil.copyfile(SITE / filename, output / filename)
+    assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css")}
     payload = (json.dumps({"files": fallback_files(output)}, ensure_ascii=False) + "\n").encode("utf-8")
-    script = (SITE / "app.js").read_bytes()
-    stylesheet = (SITE / "style.css").read_bytes()
-    revision = hashlib.sha256(payload + script + stylesheet).hexdigest()[:12]
+    revision = hashlib.sha256(payload + b"".join(assets.values())).hexdigest()[:12]
     data_file = f"data-{revision}.json"
-    script_file = f"app-{revision}.js"
     (output / "data.json").write_bytes(payload)
     (output / data_file).write_bytes(payload)
-    (output / script_file).write_bytes(script)
-    (output / f"style-{revision}.css").write_bytes(stylesheet)
-    html = (SITE / "index.html").read_text(encoding="utf-8").replace('src="app.js"', f'src="{script_file}"', 1)
+    html = (SITE / "index.html").read_text(encoding="utf-8")
+    for filename, content in assets.items():
+        asset = Path(filename)
+        versioned = f"{asset.stem}-{revision}{asset.suffix}"
+        (output / filename).write_bytes(content)
+        (output / versioned).write_bytes(content)
+        html = html.replace(f'"{filename}"', f'"{versioned}"', 1)
     html = html.replace('data-results="data.json"', f'data-results="{data_file}"', 1)
-    html = html.replace('href="style.css"', f'href="style-{revision}.css"', 1)
     (output / "index.html").write_text(html, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"GitHub Pages dashboard built at {output}")
