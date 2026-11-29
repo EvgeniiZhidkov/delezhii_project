@@ -43,7 +43,7 @@ class ScalingPlot {
     this.canvas.addEventListener("keydown", event => this.inspectKeyboard(event));
   }
 
-  setData(slices, metric, methods, styles, intervals) {
+  setData(slices, { kind, metric, methods, styles, intervals }) {
     this.slices = slices;
     this.panel.hidden = !this.slices.size;
     if (!this.slices.size) {
@@ -54,6 +54,7 @@ class ScalingPlot {
     const values = [...this.slices.keys()].sort((a, b) => a - b);
     const selected = values.includes(Number(this.control.value)) ? this.control.value : String(this.preferred);
     fillSelect(this.control, values.map(value => [String(value), number.format(value)]), selected);
+    this.kind = kind;
     this.metric = metric;
     this.methods = methods;
     this.styles = styles;
@@ -127,9 +128,10 @@ class ScalingPlot {
     const body = table.createTBody();
     for (const series of this.series) {
       const row = series.points.get(coordinate);
-      const name = element("th", series.method);
+      const name = element("th");
       name.scope = "row";
       name.style.color = series.color;
+      name.append(algorithmButton(series.method, this.kind) || element("span", series.method));
       const cells = [rateLabel(row?.mean ?? null)];
       if (this.intervals) {
         cells.push(row?.low != null && row?.high != null
@@ -331,8 +333,13 @@ class ScalingExplorer {
     const slices = this.plots.map(plot => scalingSlices(rows, plot.variable, plot.fixed));
     const canPlot = Boolean(selected) && slices.some(slice => slice.size);
     this.panels.hidden = this.legend.hidden = !canPlot;
-    this.plots.forEach((plot, index) =>
-      plot.setData(slices[index], selected, visible, this.styles, this.intervals.checked && hasIntervals));
+    this.plots.forEach((plot, index) => plot.setData(slices[index], {
+      kind,
+      metric: selected,
+      methods: visible,
+      styles: this.styles,
+      intervals: this.intervals.checked && hasIntervals,
+    }));
     this.metric.disabled = !canPlot || available.length < 2;
     this.intervals.disabled = !canPlot || !hasIntervals;
     if (!canPlot) {
@@ -346,25 +353,28 @@ class ScalingExplorer {
   }
 
   renderLegend(methods) {
-    const existing = Array.from(this.legend.children);
-    if (existing.length === methods.length && existing.every((node, i) => node.textContent === methods[i])) {
-      for (const button of existing) {
-        button.setAttribute("aria-pressed", String(!this.hidden.has(button.textContent)));
-        button.style.setProperty("--series-color", this.styles.get(button.textContent).color);
-      }
-      return;
+    const key = JSON.stringify([this.kind.value, methods]);
+    if (this.legendKey !== key) {
+      this.legend.replaceChildren(...methods.map(method => {
+        const item = element("div", undefined, "series-item");
+        const button = element("button", method, "series-toggle");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          if (this.hidden.has(method)) this.hidden.delete(method);
+          else this.hidden.add(method);
+          this.render();
+        });
+        item.append(button);
+        const info = algorithmButton(method, this.kind.value, { icon: true });
+        if (info) item.append(info);
+        return item;
+      }));
+      this.legendKey = key;
     }
-    this.legend.replaceChildren(...methods.map(method => {
-      const button = element("button", method, "series-toggle");
-      button.type = "button";
+    methods.forEach((method, i) => {
+      const button = this.legend.children[i].firstElementChild;
       button.style.setProperty("--series-color", this.styles.get(method).color);
       button.setAttribute("aria-pressed", String(!this.hidden.has(method)));
-      button.addEventListener("click", () => {
-        if (this.hidden.has(method)) this.hidden.delete(method);
-        else this.hidden.add(method);
-        this.render();
-      });
-      return button;
-    }));
+    });
   }
 }

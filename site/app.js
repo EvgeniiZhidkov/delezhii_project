@@ -42,6 +42,51 @@ function element(tag, content, className) {
   return node;
 }
 
+const algorithmDescriptions = {
+  "Round-Robin": {
+    goods: "Участники ходят по кругу. На своём ходу каждый берёт самое ценное для себя из оставшихся благ.",
+    chores: "Участники ходят по кругу. На своём ходу каждый берёт наименее затратную для себя из оставшихся обязанностей.",
+  },
+  MaxSW: {
+    goods: "Каждое благо получает участник, который оценил его выше всех после нормировки оценок. Это максимизирует общую полезность.",
+  },
+  MinSW: {
+    chores: "Каждую обязанность получает участник, у которого её нормированная стоимость минимальна. Это минимизирует общие затраты.",
+  },
+  "MNW (exact)": {
+    goods: "Перебирает дележи благ и выбирает тот, где произведение полезностей участников максимально.",
+  },
+  "EF1-opt (exact)": {
+    goods: "Перебирает все дележи и минимизирует самый большой остаток зависти после удаления одного чужого блага. Из дележей с таким остатком выбирает самый полезный в сумме.",
+    chores: "Перебирает все дележи и минимизирует самый большой остаток зависти после удаления одной своей обязанности. Из дележей с таким остатком выбирает самый дешёвый в сумме.",
+  },
+};
+
+function algorithmButton(method, kind, { icon = false } = {}) {
+  const aliases = {
+    "Точный ориентир": "EF1-opt (exact)",
+    "Эвристика": kind === "goods" ? "Round-Robin" : "MinSW",
+  };
+  const name = Object.hasOwn(aliases, method) ? aliases[method] : method;
+  const description = Object.hasOwn(algorithmDescriptions, name) && algorithmDescriptions[name][kind];
+  if (!description) return null;
+  const button = element("button", icon ? "?" : method, icon ? "series-info" : "algorithm-name");
+  button.type = "button";
+  button.setAttribute("aria-haspopup", "dialog");
+  if (icon) button.setAttribute("aria-label", "Об алгоритме " + method);
+  button.addEventListener("click", () => {
+    get("algorithm-info-title").textContent = name;
+    get("algorithm-info-kind").textContent = kinds[kind];
+    get("algorithm-info-text").textContent = description;
+    get("algorithm-dialog").showModal();
+  });
+  return button;
+}
+
+function methodTitle(entry, kind) {
+  return (!entry.is_model && algorithmButton(entry.method, kind)) || element("span", entry.label);
+}
+
 function drawRadar(canvas) {
   const { axes, values } = settings.get(canvas);
   const width = canvas.clientWidth;
@@ -140,7 +185,7 @@ function drawRadar(canvas) {
   });
 }
 
-function radar(entry, axes) {
+function radar(entry, axes, kind) {
   const card = element("article", undefined, entry.is_model ? "radar-card model" : "radar-card");
   const canvas = element("canvas");
   const tip = element("div", undefined, "chart-tip");
@@ -157,16 +202,18 @@ function radar(entry, axes) {
     if (p) tip.textContent = metrics[p.key].name + " · " + rateLabel(entry.values[p.key]);
   });
   canvas.addEventListener("pointerleave", () => { tip.hidden = true; });
-  card.append(element("h3", entry.label), canvas, tip);
+  const title = element("h3");
+  title.append(methodTitle(entry, kind));
+  card.append(title, canvas, tip);
   return card;
 }
 
-function bars(entries) {
+function bars(entries, kind) {
   return entries.map(entry => {
     const value = entry.values[rate.value];
     const row = element("div");
     const header = element("div", undefined, "bar-head");
-    header.append(element("span", entry.label), element("strong", rateLabel(value)));
+    header.append(methodTitle(entry, kind), element("strong", rateLabel(value)));
     const track = element("div", undefined, "track");
     track.setAttribute("aria-hidden", "true");
     const fill = element("span", undefined, entry.is_model ? "bar-fill model" : "bar-fill");
@@ -177,11 +224,12 @@ function bars(entries) {
   });
 }
 
-function table(entries) {
+function table(entries, kind) {
   return entries.map(entry => {
     const row = element("tr", undefined, entry.is_model ? "model" : undefined);
-    const method = element("th", entry.label);
+    const method = element("th");
     method.scope = "row";
+    method.append(methodTitle(entry, kind));
     const cells = ["ef1", "sd_ef1", "efx"].map(key => element("td", rateLabel(entry.values[key])));
     const total = entry.values.total === null ? "н/д" : number.format(entry.values.total);
     row.append(method, ...cells, element("td", total));
@@ -402,6 +450,7 @@ let localRuns = [];
 let activeRun;
 let activeData;
 let visible = {};
+let visibleKind;
 let promptExamples = new Map();
 let loadId = 0;
 let revision;
@@ -434,13 +483,13 @@ function renderMethodGroup(name, entries, axes, kind) {
     return;
   }
   const radars = element("div", undefined, "radar-grid");
-  const cards = entries.map(entry => radar(entry, axes));
+  const cards = entries.map(entry => radar(entry, axes, kind));
   radars.append(...cards);
   const details = element("div", undefined, "detail-grid");
   const barPanel = element("section", undefined, "panel");
   const barRows = element("div", undefined, "bars");
   barRows.id = name + "-bars";
-  barRows.append(...bars(entries));
+  barRows.append(...bars(entries, kind));
   barPanel.append(element("h3", "Доля выполнения"), barRows);
   const scorePanel = element("section", undefined, "panel");
   const scroll = element("div", undefined, "table-scroll");
@@ -455,7 +504,7 @@ function renderMethodGroup(name, entries, axes, kind) {
     cell.scope = "col";
     header.append(cell);
   }
-  scores.createTBody().append(...table(entries));
+  scores.createTBody().append(...table(entries, kind));
   scroll.append(scores);
   scorePanel.append(element("h3", "Точные показатели"), scroll);
   details.append(barPanel, scorePanel);
@@ -491,6 +540,7 @@ function renderInteractive() {
   const { files } = activeRun;
   const rows = updateFilters();
   const kind = rows[0].kind;
+  visibleKind = kind;
   const count = new Set(rows.map(instanceKey)).size;
   const answers = rows.filter(row => row.source === "model").length;
   get("selection").textContent = "Матриц на графиках — " + number.format(count) + " · " + size.value
@@ -588,9 +638,12 @@ function scalingTable(rows) {
   for (const row of rows) {
     const metric = metrics[row.metric]?.label || row.metric;
     const method = modelName(row.method) ? modelLabel(row.method) : row.method;
-    const cells = [row.setting, kinds[row.kind], method, metric,
+    const methodCell = element("td");
+    methodCell.append(algorithmButton(method, row.kind) || element("span", method));
+    const cells = [metric,
       rateLabel(numeric(row.mean)), number.format(numeric(row.n_expected) ?? 0)];
-    body.insertRow().append(...cells.map(value => element("td", value)));
+    body.insertRow().append(element("td", row.setting), element("td", kinds[row.kind]),
+      methodCell, ...cells.map(value => element("td", value)));
   }
   scroll.append(data);
   return scroll;
@@ -640,7 +693,9 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
     }
     const body = data.createTBody();
     for (const row of noEfx) {
-      body.insertRow().append(element("td", row.setting), element("td", row.method),
+      const method = element("td");
+      method.append(algorithmButton(row.method, "chores") || element("span", row.method));
+      body.insertRow().append(element("td", row.setting), method,
         ...["ef1", "sd_ef1", "efx", "efx_alpha", "sw_ratio"].map(key => element("td", rateLabel(numeric(row[key])))));
     }
     scroll.append(data);
@@ -779,7 +834,7 @@ for (const control of [group, size, get("extended"), get("reference"), ...kindCo
 }
 rate.addEventListener("change", () => {
   for (const [name, entries] of Object.entries(visible)) {
-    get(name + "-bars")?.replaceChildren(...bars(entries));
+    get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
   }
 });
 promptChoice.addEventListener("change", showPrompt);
