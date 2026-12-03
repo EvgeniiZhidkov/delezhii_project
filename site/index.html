@@ -4,43 +4,155 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Результаты эксперимента E1 по справедливому распределению благ и обязанностей.">
-  <meta name="theme-color" content="#18382b">
+  <meta name="theme-color" content="#f6f7f1">
   <title>E1 — Справедливый делёж</title>
   <link rel="stylesheet" href="style.css">
   <script src="scaling.js" defer></script>
   <script src="app.js" data-results="data.json" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#compare">Перейти к прогонам</a>
   <header class="site-header">
     <nav class="wrap topbar" aria-label="Навигация">
-      <a class="brand" href="#intro-title" aria-label="E1. К началу страницы">E1</a>
+      <a class="brand" href="#intro-title"><span>E1</span> Справедливый делёж</a>
       <div class="nav-links">
+        <a href="#compare">Прогоны</a>
         <a href="#example">Пример</a>
-        <a href="#compare">Результаты</a>
         <a href="#scaling">Размер задачи</a>
-        <a href="#method">Словарь</a>
-        <a href="https://github.com/EvgeniiZhidkov/delezhii_project">GitHub ↗</a>
+        <a href="#method">Метрики</a>
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project">GitHub</a>
       </div>
     </nav>
   </header>
 
   <main>
-    <section class="hero" aria-labelledby="intro-title">
-      <div class="wrap hero-grid">
-        <div>
-          <h1 id="intro-title">Справедливый делёж <em>благ и обязанностей</em></h1>
-          <p>Как распределить вещи или работу между людьми с разными предпочтениями? Мы даём модели и алгоритмам одни и те же задачи и проверяем, насколько справедливым и эффективным получился делёж.</p>
-          <div class="hero-actions">
-            <a class="hero-link" href="#example">Начать с примера <span aria-hidden="true">↓</span></a>
-            <a href="#compare">Сразу к результатам</a>
-          </div>
+    <section class="wrap introduction" aria-labelledby="intro-title">
+      <h1 id="intro-title">Справедливый делёж благ и обязанностей</h1>
+      <p>Как делят вещи или работу модель и алгоритмы? В эксперименте E1 они решают одни и те же задачи. Мы сравниваем справедливость и эффективность полученных дележей.</p>
+    </section>
+
+    <section class="wrap comparison" id="compare" aria-labelledby="comparison-title">
+      <div class="archive-heading">
+        <h2 id="comparison-title">Прогоны</h2>
+        <div class="run-tools">
+          <button type="button" id="refresh" hidden>Обновить</button>
+          <button type="button" id="open-folder" hidden>Открыть папку</button>
+          <input type="file" id="local-folder" webkitdirectory hidden>
         </div>
-        <dl class="hero-stats" id="intro-stats" aria-label="Выбранный прогон" hidden>
-          <div><dt id="intro-size-label">Размер матрицы</dt><dd id="intro-size"></dd></div>
-          <div><dt>Таблиц с оценками</dt><dd id="intro-count"></dd></div>
-          <div id="intro-model"><dt>Ответов модели</dt><dd id="intro-answers"></dd></div>
-          <div id="intro-prompts"><dt>Вариантов инструкции</dt><dd id="intro-variants"></dd></div>
-        </dl>
+      </div>
+      <form class="archive-filters" id="archive-filters" aria-label="Фильтры прогонов" hidden>
+        <div class="archive-fields">
+          <label class="field archive-search">Поиск
+            <input name="search" type="search" placeholder="3×6, gpt-6.1-sol" autocomplete="off">
+          </label>
+          <label class="field">Сценарий <select name="scenario"><option value="">Все сценарии</option></select></label>
+          <label class="field">Модель <select name="model"><option value="">Все модели</option></select></label>
+          <label class="field">Размер <select name="size"><option value="">Все размеры</option></select></label>
+        </div>
+        <div class="archive-options">
+          <details class="archive-period">
+            <summary>Фильтр по дате</summary>
+            <div>
+              <label class="field">С даты (UTC) <input name="from" type="date"></label>
+              <label class="field">По дату (UTC) <input name="to" type="date"></label>
+            </div>
+          </details>
+          <button type="reset" id="reset-archive" disabled>Сбросить фильтры</button>
+        </div>
+      </form>
+      <p class="archive-status" id="run-count" role="status">Загрузка списка прогонов…</p>
+      <p class="archive-status" id="link-status" role="status" hidden>Прогон из ссылки отсутствует в доступном списке.</p>
+      <p class="archive-status" id="sync-status" role="status" hidden></p>
+      <p class="archive-status" id="folder-status" role="status" hidden></p>
+      <p class="archive-scroll-hint" id="archive-scroll-hint" hidden>Другие столбцы доступны при прокрутке вправо.</p>
+      <div class="table-scroll archive-scroll" id="archive-scroll" role="region" aria-label="Таблица прогонов" tabindex="0" hidden>
+        <table class="archive-table">
+          <caption class="visually-hidden">Архив прогонов E1. Размер указан как число участников × число вещей или работ.</caption>
+          <thead>
+            <tr>
+              <th scope="col" data-sort="scenario"><button type="button">Сценарий</button></th>
+              <th scope="col" data-sort="model"><button type="button">Модель</button></th>
+              <th scope="col" data-sort="size"><button type="button">Участники × позиции</button></th>
+              <th scope="col" data-sort="matrices"><button type="button">Матриц</button></th>
+              <th scope="col" data-sort="time" aria-sort="descending"><button type="button">Время (UTC)</button></th>
+              <th scope="col">Файлы</th>
+            </tr>
+          </thead>
+          <tbody id="archive-rows"></tbody>
+        </table>
+      </div>
+      <p class="archive-empty" id="archive-empty" hidden></p>
+      <noscript><p><a href="https://github.com/EvgeniiZhidkov/delezhii_project/tree/main/runs">Файлы прогонов в GitHub ↗</a></p></noscript>
+    </section>
+
+    <section class="wrap run-results" id="run-results" aria-labelledby="run-results-title" hidden>
+      <div class="run-results-heading">
+        <h2 id="run-results-title" tabindex="-1" aria-describedby="active-run-title">Результаты прогона</h2>
+        <a href="#compare">К списку прогонов</a>
+      </div>
+      <p class="run-title" id="active-run-title"></p>
+      <dl class="run-stats" id="run-stats" aria-label="Состав прогона" hidden>
+        <div><dt id="run-size-label">Размер матрицы</dt><dd id="run-size"></dd></div>
+        <div><dt>Матриц с оценками</dt><dd id="run-matrices"></dd></div>
+        <div id="run-model"><dt>Ответов модели</dt><dd id="run-answers"></dd></div>
+        <div id="run-prompts"><dt>Вариантов инструкции</dt><dd id="run-variants"></dd></div>
+      </dl>
+      <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
+        <fieldset class="mode">
+          <legend>Что распределяем</legend>
+          <div class="segments">
+            <input type="radio" name="kind" value="goods" id="goods" checked>
+            <label for="goods">Вещи (блага)</label>
+            <input type="radio" name="kind" value="chores" id="chores">
+            <label for="chores">Работу (обязанности)</label>
+          </div>
+        </fieldset>
+        <label class="field" id="size-field">Участники × позиции
+          <select id="size"></select>
+        </label>
+        <label class="field" id="group-field">Как заданы оценки
+          <select id="group"></select>
+        </label>
+      </div>
+      <p class="selection" id="selection" role="status"></p>
+      <button type="button" id="retry-run" hidden>Повторить загрузку</button>
+
+      <div id="charts">
+        <div id="interactive" hidden>
+          <div class="chart-heading">
+            <div class="chart-options">
+              <label>Метрика для столбчатых графиков
+                <select id="rate" aria-describedby="rate-description">
+                  <option value="ef1">Зависть после одного удаления (EF1)</option>
+                  <option value="sd_ef1">Сравнение по порядку предпочтений (SD-EF1)</option>
+                  <option value="efx">Зависть после любого удаления (EFX+)</option>
+                  <option value="po">Можно ли улучшить делёж (PO)</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="extended"> Дополнительные оси радаров</label>
+              <label><input type="checkbox" id="reference"> Показать точный ориентир EF1-opt</label>
+            </div>
+          </div>
+          <p class="chart-note" id="rate-description"></p>
+          <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
+            <h2 id="model-title">Модель</h2>
+            <details class="prompt-panel" id="model-prompts" hidden>
+              <summary>Инструкция для модели (промпт)</summary>
+              <label class="field" id="prompt-control">Вариант
+                <select id="prompt-choice"></select>
+              </label>
+              <p class="chart-note" id="prompt-caption"></p>
+              <pre id="prompt-text" tabindex="0"></pre>
+            </details>
+            <div id="model-plots"></div>
+          </section>
+          <section class="method-results" id="algorithm-results" aria-labelledby="algorithm-title" hidden>
+            <h2 id="algorithm-title">Алгоритмы</h2>
+            <div id="algorithm-plots"></div>
+          </section>
+        </div>
+        <div id="report" hidden></div>
+        <div class="downloads" id="downloads" aria-label="Файлы прогона"></div>
       </div>
     </section>
 
@@ -117,87 +229,9 @@
       </div>
     </section>
 
-    <section class="wrap comparison" id="compare" aria-labelledby="comparison-title">
-      <h2 id="comparison-title">Результаты эксперимента</h2>
-      <p class="section-lead">Выбери набор задач, чтобы сравнить дележи модели и алгоритмов. Размер 3×6 означает 3 участников и 6 вещей или работ.</p>
-      <div class="run-controls">
-        <label class="field">Набор задач (прогон)
-          <select id="run" disabled><option>Загрузка…</option></select>
-        </label>
-      </div>
-      <details class="run-tools">
-        <summary>Файлы и обновление списка</summary>
-        <p class="chart-note" id="run-folder" hidden></p>
-        <div>
-          <button type="button" id="refresh">Обновить список</button>
-          <button type="button" id="open-folder" hidden>Открыть папку с компьютера</button>
-          <input type="file" id="local-folder" webkitdirectory hidden>
-        </div>
-      </details>
-      <p class="selection" id="sync-status" role="status" hidden></p>
-      <p class="selection" id="folder-status" role="status" hidden></p>
-      <noscript><p><a href="https://github.com/EvgeniiZhidkov/delezhii_project/tree/main/runs">Файлы прогонов в GitHub ↗</a></p></noscript>
-      <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
-        <fieldset class="mode">
-          <legend>Что распределяем</legend>
-          <div class="segments">
-            <input type="radio" name="kind" value="goods" id="goods" checked>
-            <label for="goods">Вещи (блага)</label>
-            <input type="radio" name="kind" value="chores" id="chores">
-            <label for="chores">Работу (обязанности)</label>
-          </div>
-        </fieldset>
-        <label class="field" id="size-field">Участники × позиции
-          <select id="size"></select>
-        </label>
-        <label class="field" id="group-field">Как заданы оценки
-          <select id="group"></select>
-        </label>
-      </div>
-      <p class="selection" id="selection" role="status">Загрузка списка прогонов…</p>
-
-      <div id="charts">
-        <div id="interactive" hidden>
-          <div class="chart-heading">
-            <div class="chart-options">
-              <label>Что проверяем
-                <select id="rate" aria-describedby="rate-description">
-                  <option value="ef1">Зависть после одного удаления (EF1)</option>
-                  <option value="sd_ef1">Сравнение по порядку предпочтений (SD-EF1)</option>
-                  <option value="efx">Зависть после любого удаления (EFX+)</option>
-                  <option value="po">Можно ли улучшить делёж (PO)</option>
-                </select>
-              </label>
-              <label><input type="checkbox" id="extended"> Больше осей на радаре</label>
-              <label><input type="checkbox" id="reference"> Показать точный ориентир EF1-opt</label>
-            </div>
-          </div>
-          <p class="chart-note" id="rate-description"></p>
-          <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
-            <h2 id="model-title">Модель</h2>
-            <details class="prompt-panel" id="model-prompts" hidden>
-              <summary>Инструкция для модели (промпт)</summary>
-              <label class="field" id="prompt-control">Вариант
-                <select id="prompt-choice"></select>
-              </label>
-              <p class="chart-note" id="prompt-caption"></p>
-              <pre id="prompt-text" tabindex="0"></pre>
-            </details>
-            <div id="model-plots"></div>
-          </section>
-          <section class="method-results" id="algorithm-results" aria-labelledby="algorithm-title" hidden>
-            <h2 id="algorithm-title">Алгоритмы</h2>
-            <div id="algorithm-plots"></div>
-          </section>
-        </div>
-        <div id="report" hidden></div>
-        <div class="downloads" id="downloads" aria-label="Файлы прогона"></div>
-      </div>
-    </section>
-
     <section class="wrap scaling-section" id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Как влияет размер задачи</h2>
-      <p class="section-lead">Слева меняется число участников, справа — число вещей или работ. Наведи на точку или коснись её, чтобы увидеть результат для конкретного размера.</p>
+      <p class="section-lead">На одном графике меняется число участников, на другом — число вещей или работ. Наведи на точку, коснись её или выбери её стрелками на клавиатуре.</p>
       <div class="scaling-controls" id="scaling-controls">
         <label class="field">Прогон
           <select id="scaling-run" disabled></select>

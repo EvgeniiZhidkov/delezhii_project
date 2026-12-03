@@ -20,7 +20,10 @@ const rateLabel = value => value === null ? "н/д" : percent.format(value);
 const get = id => document.getElementById(id);
 const group = get("group");
 const size = get("size");
-const runSelect = get("run");
+const archiveFilters = get("archive-filters");
+const archiveRows = get("archive-rows");
+const archiveSort = [...document.querySelectorAll(".archive-table th[data-sort]")];
+const archiveFields = archiveFilters.elements;
 const refresh = get("refresh");
 const syncStatus = get("sync-status");
 const folderInput = get("local-folder");
@@ -29,6 +32,7 @@ const folderStatus = get("folder-status");
 const kinds = { goods: "Блага", chores: "Обязанности" };
 const kindControls = [...document.querySelectorAll('input[name="kind"]')];
 const rate = get("rate");
+const rateNames = { ef1: "EF1", sd_ef1: "SD-EF1", efx: "EFX+", po: "PO" };
 const promptChoice = get("prompt-choice");
 const rateDescriptions = {
   ef1: "Доля дележей, в которых зависть исчезает после одного удаления. Например, 80% означает, что проверку прошли 8 дележей из 10.",
@@ -280,6 +284,7 @@ const groupLabels = {
 const fields = [...Object.keys(metrics), "ef1", "efx", "po", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
 const catalogueFile = document.currentScript.dataset.results || "data.json";
+const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
 const reportFiles = [
   ["scaling_summary.csv", "Масштабирование · CSV"],
   ["no_efx_chores.csv", "Без EFX · CSV"],
@@ -307,9 +312,9 @@ function runTitle(id) {
   if (Object.hasOwn(names, id)) return names[id];
   const folder = id.split("/").at(-1);
   if (folder === "scaling_no_ef") return "Сводка по размерам · матрицы без EF";
-  const match = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T\d{6}_([a-f\d]+)$/.exec(folder);
+  const match = runNamePattern.exec(folder);
   if (!match) return folder.replaceAll("_", " · ");
-  const [, shape, count, tags, , month, day, key] = match;
+  const [, shape, count, tags, , month, day, , , , key] = match;
   const sizes = /^(\d+)sizes-/.exec(shape);
   const size = sizes ? quantity(Number(sizes[1]), "размер", "размера", "размеров") : shape.replace("x", "×");
   const descriptors = tags.split("_");
@@ -318,6 +323,38 @@ function runTitle(id) {
   const special = descriptors.includes("no-efx") ? " · без EFX+" : descriptors.includes("no-ef") ? " · без EF" : "";
   return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special,
     day + "." + month + " · " + key.slice(0, 4)].join(" · ");
+}
+
+function archiveMetadata(id, files) {
+  const folder = id.split("/").at(-1);
+  const match = runNamePattern.exec(folder);
+  const shape = match?.[1] || /(?:[/_])((?:\d+sizes-)?\d+x\d+(?:-to-\d+x\d+)?)(?:_|$)/.exec(id)?.[1];
+  const range = /^\d+sizes-(.+)-to-(.+)$/.exec(shape);
+  const size = (range ? range.slice(1).join("–") : shape || "").replaceAll("x", "×");
+  const count = match?.[2] || /_(\d+)matri(?:x|ces)(?:_|$)/.exec(folder)?.[1];
+  const tags = (match?.[3] || folder).split("_");
+  const algorithm = tags.includes("algorithms");
+  const archive = id.startsWith("runs/legacy_");
+  const model = tags.find(tag => /^(?:gpt|claude|gemini|o\d)-/i.test(tag));
+  const multiModel = tags.find(tag => /^\d+models$/.test(tag));
+  let scenario = "Сравнение дележей";
+  if (folder === "scaling_no_ef") scenario = "Матрицы без EF";
+  else if (tags.includes("no-efx")) scenario = "Контрпримеры без EFX+";
+  else if (tags.includes("no-ef")) scenario = "Матрицы без EF";
+  else if (archive) scenario = algorithm ? "Архив алгоритмов" : "Архив модели";
+  else if (algorithm) scenario = range ? "Масштабирование" : "Базовые алгоритмы";
+  else if (tags.includes("free-check")) scenario = "С самопроверкой";
+  else if (tags.includes("free")) scenario = "Без заданной метрики";
+  else if (tags.includes("ef1-welfare")) scenario = "EF1 и общая польза";
+  else if (tags.includes("4prompts")) scenario = "Четыре инструкции";
+  const time = match ? `${match[4]}-${match[5]}-${match[6]}T${match[7]}:${match[8]}:${match[9]}Z` : "";
+  return {
+    scenario, size, time,
+    model: model || (multiModel ? quantity(parseInt(multiModel, 10), "модель", "модели", "моделей")
+      : algorithm || folder === "scaling_no_ef" ? "Без модели"
+      : files["model_details.json"] ? "Не указана" : ""),
+    matrices: count ? Number(count) : null,
+  };
 }
 
 function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
@@ -338,6 +375,7 @@ function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     files[scoresFile(files)] || files["scaling_summary.csv"] || files["no_efx_chores.csv"])
     .map(({ files, versions, ...folder }) => ({
       ...folder,
+      ...archiveMetadata(folder.id, files),
       files: Object.fromEntries(Object.entries(files).map(([name, blob]) => [name, fileURL(blob)])),
       version: versions.sort().join("\n"),
     }))
@@ -433,15 +471,15 @@ function showOverview(rows, scaling, noEfx) {
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const modelRows = (rows || []).filter(row => row.source === "model");
   const promptCount = new Set(modelRows.map(row => row.prompt_variant).filter(Boolean)).size;
-  get("intro-size-label").textContent = counts.size === 1 ? "Участники × позиции" : "Размеров задач";
-  get("intro-size").textContent = counts.size === 1
+  get("run-size-label").textContent = counts.size === 1 ? "Участники × позиции" : "Размеров задач";
+  get("run-size").textContent = counts.size === 1
     ? counts.keys().next().value.replace("×", " × ") : number.format(counts.size);
-  get("intro-count").textContent = number.format(total);
-  get("intro-answers").textContent = number.format(modelRows.length);
-  get("intro-variants").textContent = number.format(promptCount);
-  get("intro-model").hidden = !modelRows.length;
-  get("intro-prompts").hidden = !promptCount;
-  get("intro-stats").hidden = false;
+  get("run-matrices").textContent = number.format(total);
+  get("run-answers").textContent = number.format(modelRows.length);
+  get("run-variants").textContent = number.format(promptCount);
+  get("run-model").hidden = !modelRows.length;
+  get("run-prompts").hidden = !promptCount;
+  get("run-stats").hidden = false;
 }
 
 function modelMetadata(manifest, details) {
@@ -495,6 +533,11 @@ function fillSelect(control, options, preferred = control.value) {
 
 let remoteRuns = [];
 let localRuns = [];
+let linkedRun = new URLSearchParams(location.search).get("run");
+let chosenRun;
+let archiveLoaded = false;
+let archiveSortKey = "time";
+let archiveSortDirection = "descending";
 let activeRun;
 let activeData;
 let visible = {};
@@ -543,7 +586,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   }
   radarDetails.append(
     element("summary", "Радар · все показатели"), legend,
-    element("p", "Каждая ось — отдельный показатель. Чем ближе точка к краю, тем выше оценка.", "chart-note"),
+    element("p", "Чем ближе точка к краю, тем выше оценка. Ось EF1 показывает близость к выполнению условия. Доля дележей, прошедших EF1, указана в таблице.", "chart-note"),
     radars,
   );
   const details = element("div", undefined, "detail-grid");
@@ -551,7 +594,9 @@ function renderMethodGroup(name, entries, axes, kind) {
   const barRows = element("div", undefined, "bars");
   barRows.id = name + "-bars";
   barRows.append(...bars(entries, kind));
-  barPanel.append(element("h3", "Сколько дележей прошло проверку"), barRows);
+  const barTitle = element("h3", "Доля дележей, прошедших " + rateNames[rate.value]);
+  barTitle.id = name + "-bar-title";
+  barPanel.append(barTitle, barRows);
   const scorePanel = element("section", undefined, "panel");
   const scroll = element("div", undefined, "table-scroll");
   scroll.tabIndex = 0;
@@ -773,8 +818,7 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
   }
 }
 
-async function selectRun() {
-  const run = [...localRuns, ...remoteRuns].find(run => run.id === runSelect.value);
+async function selectRun(run) {
   if (run && activeRun?.id === run.id && activeRun.version === run.version) return;
   const id = ++loadId;
   activeRun = run;
@@ -782,14 +826,14 @@ async function selectRun() {
   get("filters").hidden = true;
   get("interactive").hidden = true;
   get("report").hidden = true;
-  get("intro-stats").hidden = true;
+  get("run-stats").hidden = true;
+  get("run-results").hidden = !run;
+  get("retry-run").hidden = true;
   get("downloads").replaceChildren();
   observer.disconnect();
-  get("selection").textContent = run ? "Загрузка результатов…" : "Опубликованных прогонов пока нет.";
-  const folder = get("run-folder");
-  folder.hidden = !run;
-  folder.textContent = run ? run.id.replace(/^local:/, "") : "";
   if (!run) return;
+  get("active-run-title").textContent = run.label;
+  get("selection").textContent = "Загрузка результатов…";
 
   const { files } = run;
   const csv = key => files[key] ? fetchCsv(files[key]) : null;
@@ -818,33 +862,120 @@ async function selectRun() {
     if (id !== loadId) return;
     activeRun = undefined;
     get("selection").textContent = "Не удалось загрузить результаты прогона.";
+    get("retry-run").hidden = false;
   }
 }
 
-function showRuns(preferred = runSelect.value) {
-  const groups = [];
-  const byType = groupBy(remoteRuns, run => {
-    if (run.files["model_details.json"]) return "С моделью";
-    if (/(?:^|[/_])algorithms(?:[_/]|$)/.test(run.id)) return "Алгоритмы";
-    return "Другие прогоны";
-  });
-  const sources = [["С компьютера", localRuns], ...["С моделью", "Алгоритмы", "Другие прогоны"]
-    .map(type => ["GitHub · " + type, byType.get(type) || []])];
-  for (const [label, runs] of sources) {
-    if (!runs.length) continue;
-    const options = element("optgroup");
-    options.label = label + " · " + runs.length;
-    options.append(...runs.map(run => new Option(run.label, run.id)));
-    groups.push(options);
+function runURL(id) {
+  const url = new URL(location.href);
+  url.searchParams.set("run", id);
+  url.hash = "run-results";
+  return url;
+}
+
+function archiveRow(run) {
+  const row = element("tr");
+  row.dataset.run = run.id;
+  const scenario = element("th");
+  scenario.scope = "row";
+  const link = element("a", run.scenario, "run-link");
+  link.href = runURL(run.id);
+  link.setAttribute("aria-label", run.scenario + " · " + run.label);
+  if (run.id === chosenRun) link.setAttribute("aria-current", "true");
+  scenario.append(link);
+  if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
+
+  const time = element("td", run.time ? undefined : "—");
+  if (run.time) {
+    const [year, month, day] = run.time.slice(0, 10).split("-");
+    const date = element("time", `${day}.${month}.${year} `);
+    date.dateTime = run.time;
+    date.append(element("span", run.time.slice(11, 19), "run-clock"));
+    time.append(date);
   }
-  runSelect.replaceChildren(...(groups.length ? groups : [new Option("Нет прогонов", "")]));
-  const ids = new Set([...localRuns, ...remoteRuns].map(run => run.id));
-  if (ids.has(preferred)) runSelect.value = preferred;
-  else if (ids.has(pilotRun)) runSelect.value = pilotRun;
-  runSelect.disabled = !groups.length;
+
+  const files = element("td");
+  const name = [scoresFile(run.files), "scaling_summary.csv", "no_efx_chores.csv"]
+    .find(filename => run.files[filename]);
+  files.append(downloadLink(run.files[name], "CSV", name));
+  const plot = "scaling_paper_goods.png";
+  if (run.files[plot]) {
+    const image = downloadLink(run.files[plot], "PNG", plot);
+    image.setAttribute("aria-label", "PNG · Размер задачи для благ");
+    files.append(image);
+  }
+  const count = run.matrices === null ? "—" : number.format(run.matrices);
+  row.append(scenario, element("td", run.model || "—"), element("td", run.size || "—"),
+    element("td", count, "archive-number"), time, files);
+  return row;
+}
+
+function compareArchiveRuns(a, b) {
+  const first = a[archiveSortKey];
+  const second = b[archiveSortKey];
+  const missing = Number(first === null || first === "") - Number(second === null || second === "");
+  const order = archiveSortKey === "matrices" ? first - second : compareNames(first, second);
+  return missing || order * (archiveSortDirection === "ascending" ? 1 : -1)
+    || compareNames(b.time, a.time) || compareNames(a.id, b.id);
+}
+
+function showArchive() {
+  const runs = [...localRuns, ...remoteRuns];
+  const { search, scenario, model, size, from, to } = archiveFields;
+  const normalize = value => value.toLocaleLowerCase("ru").replace(/[xх×]/g, "×").trim();
+  const words = normalize(search.value).split(/\s+/).filter(Boolean);
+  const matching = runs.filter(run => {
+    const day = run.time.slice(0, 10);
+    const fields = [run.id, run.label, run.scenario, run.model, run.size, run.matrices, day];
+    if (day) fields.push(day.split("-").reverse().join("."));
+    const haystack = normalize(fields.join(" "));
+    return words.every(word => haystack.includes(word))
+      && (!scenario.value || scenario.value === run.scenario)
+      && (!model.value || model.value === run.model)
+      && (!size.value || size.value === run.size)
+      && (!from.value || (day && day >= from.value))
+      && (!to.value || (day && day <= to.value));
+  }).sort(compareArchiveRuns);
+
+  for (const header of archiveSort) {
+    if (header.dataset.sort === archiveSortKey) header.setAttribute("aria-sort", archiveSortDirection);
+    else header.removeAttribute("aria-sort");
+  }
+  get("reset-archive").disabled = ![search, scenario, model, size, from, to].some(field => field.value);
+  get("run-count").textContent = runs.length
+    ? `Показано ${number.format(matching.length)} из ${number.format(runs.length)}`
+    : archiveLoaded ? "" : "Загрузка списка прогонов…";
+  const empty = get("archive-empty");
+  empty.hidden = !archiveLoaded || Boolean(matching.length);
+  empty.textContent = !runs.length ? "Пока нет доступных прогонов. Обновите список или откройте папку с результатами."
+    : from.value && to.value && from.value > to.value ? "Начальная дата позже конечной."
+    : "По этим фильтрам прогонов нет.";
+  get("archive-scroll").hidden = !matching.length;
+  get("archive-scroll-hint").hidden = !matching.length;
+  archiveRows.replaceChildren(...matching.map(archiveRow));
+}
+
+function showRuns(preferred = chosenRun) {
+  const runs = [...localRuns, ...remoteRuns];
+  archiveLoaded = true;
+  archiveFilters.hidden = !runs.length;
+  for (const [key, placeholder] of [["scenario", "Все сценарии"], ["model", "Все модели"], ["size", "Все размеры"]]) {
+    const values = [...new Set(runs.map(run => run[key]).filter(Boolean))].sort(compareNames);
+    fillSelect(archiveFields[key], [["", placeholder], ...values.map(value => [value, value])]);
+  }
+  const requested = runs.find(run => run.id === linkedRun);
+  const run = requested || runs.find(run => run.id === preferred)
+    || runs.find(run => run.id === pilotRun) || runs[0];
+  if (requested) linkedRun = null;
+  get("link-status").hidden = !linkedRun || !revision;
+  chosenRun = run?.id;
+  showArchive();
   scalingExplorer.setRuns([...remoteRuns, ...localRuns]);
   showScalingOverview();
-  selectRun();
+  selectRun(run);
+  if (requested && location.hash === "#run-results") {
+    requestAnimationFrame(() => get("run-results").scrollIntoView());
+  }
 }
 
 function openLocalRuns() {
@@ -858,24 +989,29 @@ function openLocalRuns() {
     id: "local:" + run.id,
     version: Object.values(run.files)[0],
   }));
-  folderStatus.hidden = Boolean(list.length);
+  folderStatus.hidden = false;
   if (!list.length) {
-    folderStatus.textContent = "В этой папке нет файлов результатов.";
+    folderStatus.textContent = "Выберите папку с results.csv, public_results.csv или сводкой по размерам.";
     return;
   }
   const previous = localRuns;
   localRuns = list;
+  linkedRun = null;
+  folderStatus.textContent = "В архиве " + quantity(list.length, "прогон", "прогона", "прогонов") + " с компьютера.";
   showRuns(localRuns[0].id);
   for (const run of previous) {
     Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
   }
 }
 
-async function syncRuns() {
+async function syncRuns(announce = false) {
   if (syncing) return;
   syncing = true;
   refresh.disabled = true;
-  syncStatus.hidden = true;
+  if (announce) {
+    syncStatus.textContent = "Обновление списка с GitHub…";
+    syncStatus.hidden = false;
+  }
   try {
     const options = { cache: "no-cache", signal: AbortSignal.timeout(15000) };
     const branch = await (await request(api + "/branches/main", options)).json();
@@ -887,12 +1023,15 @@ async function syncRuns() {
       const origin = "https://raw.githubusercontent.com/" + repository + "/" + sha + "/";
       remoteRuns = catalog(tree.tree.filter(entry => entry.type === "blob"), ({ path }) => origin + encodePath(path));
       showRuns();
-    } else if (!activeRun) {
-      selectRun();
     }
+    syncStatus.textContent = "Список обновлён.";
+    syncStatus.hidden = !announce;
   } catch {
-    syncStatus.textContent = "Не удалось обновить список с GitHub.";
+    syncStatus.textContent = remoteRuns.length || !archiveLoaded
+      ? "GitHub недоступен. Показан сохранённый список."
+      : "Не удалось обновить список с GitHub.";
     syncStatus.hidden = false;
+    get("link-status").hidden = !linkedRun;
   } finally {
     syncing = false;
     refresh.disabled = false;
@@ -929,12 +1068,45 @@ get("extended").addEventListener("change", () => {
 rate.addEventListener("change", () => {
   showRateDescription(visibleKind);
   for (const [name, entries] of Object.entries(visible)) {
+    const title = get(name + "-bar-title");
+    if (title) title.textContent = "Доля дележей, прошедших " + rateNames[rate.value];
     get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
   }
 });
 promptChoice.addEventListener("change", showPrompt);
-runSelect.addEventListener("change", selectRun);
-refresh.addEventListener("click", syncRuns);
+archiveFilters.addEventListener("submit", event => event.preventDefault());
+archiveFilters.addEventListener("input", showArchive);
+archiveFilters.addEventListener("reset", () => requestAnimationFrame(showArchive));
+for (const header of archiveSort) {
+  header.querySelector("button").addEventListener("click", () => {
+    const key = header.dataset.sort;
+    archiveSortDirection = key === archiveSortKey && archiveSortDirection === "ascending"
+      || key !== archiveSortKey && key === "time" ? "descending" : "ascending";
+    archiveSortKey = key;
+    showArchive();
+  });
+}
+archiveRows.addEventListener("click", event => {
+  const link = event.target.closest(".run-link");
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const run = [...localRuns, ...remoteRuns].find(run => run.id === link.closest("tr").dataset.run);
+  if (!run) return;
+  event.preventDefault();
+  linkedRun = null;
+  get("link-status").hidden = true;
+  chosenRun = run.id;
+  history.replaceState(null, "", runURL(run.id));
+  archiveRows.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  link.setAttribute("aria-current", "true");
+  selectRun(run);
+  get("run-results-title").focus({ preventScroll: true });
+  get("run-results").scrollIntoView();
+});
+get("retry-run").addEventListener("click", () => {
+  selectRun([...localRuns, ...remoteRuns].find(run => run.id === chosenRun));
+});
+refresh.addEventListener("click", () => syncRuns(true));
+refresh.hidden = false;
 openFolder.hidden = !("webkitdirectory" in folderInput);
 openFolder.addEventListener("click", () => folderInput.click());
 folderInput.addEventListener("change", openLocalRuns);
