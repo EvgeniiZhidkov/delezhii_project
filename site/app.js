@@ -7,8 +7,8 @@ const metrics = {
   po_alpha: { label: "PO", name: "Приближение к Парето-оптимальности", efficiency: true },
   sw_ratio: { label: "SW", name: "Суммарная эффективность", efficiency: true },
   mms_alpha: { label: "MMS", name: "Гарантированная доля" },
-  efx_alpha: { label: "EFX", name: "Приближение к EFX+" },
-  sd_ef1: { label: "SD-EF1", name: "Доля выполнения SD-EF1" },
+  efx_alpha: { label: "EFX+", name: "Приближение к EFX+" },
+  sd_ef1: { label: "SD-EF1", name: "Доля дележей с SD-EF1" },
   nw_ratio: { label: "MNW", name: "Благосостояние по Нэшу", efficiency: true },
 };
 const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po_alpha", "sw_ratio", "mms_alpha"];
@@ -32,16 +32,24 @@ const folderStatus = get("folder-status");
 const kinds = { goods: "Блага", chores: "Обязанности" };
 const kindControls = [...document.querySelectorAll('input[name="kind"]')];
 const rate = get("rate");
-const rateNames = { ef1: "EF1", sd_ef1: "SD-EF1", efx: "EFX+", po: "PO" };
+const rateTitles = {
+  ef1: "Доля дележей, прошедших проверку EF1",
+  sd_ef1: "Доля дележей, прошедших проверку SD-EF1",
+  efx: "Доля дележей, прошедших проверку EFX+",
+  po: "Доля Парето-оптимальных дележей",
+};
 const promptChoice = get("prompt-choice");
 const rateDescriptions = {
-  ef1: "Доля дележей, в которых зависть исчезает после одного удаления. Например, 80% означает, что проверку прошли 8 дележей из 10.",
-  sd_ef1: "Доля дележей, которые проходят EF1 при любых оценках, сохраняющих порядок предпочтений участников.",
-  efx: {
-    goods: "Доля дележей, в которых зависть исчезает после удаления любого чужого блага с положительной оценкой.",
-    chores: "Доля дележей, в которых зависть исчезает после удаления любой своей обязанности с положительной стоимостью.",
+  ef1: {
+    goods: "Для каждой пары зависти либо нет, либо её можно устранить, мысленно убрав одну вещь из чужого набора.",
+    chores: "Для каждой пары зависти либо нет, либо её можно устранить, мысленно убрав одну работу из своего набора.",
   },
-  po: "Доля дележей, для которых нельзя улучшить результат одного участника без ухудшения результата другого.",
+  sd_ef1: "Условие EF1 должно выполняться для любых численных оценок с тем же порядком предпочтений.",
+  efx: {
+    goods: "Зависть должна исчезнуть, какую бы вещь с оценкой выше нуля ни убрали из чужого набора.",
+    chores: "Зависть должна исчезнуть, какую бы работу с ненулевой стоимостью ни убрали из своего набора.",
+  },
+  po: "Делёж Парето-оптимален, если нельзя улучшить результат одного участника без ухудшения результата другого.",
 };
 const settings = new WeakMap();
 const observer = new ResizeObserver(entries => {
@@ -57,21 +65,21 @@ function element(tag, content, className) {
 
 const algorithmDescriptions = {
   "Round-Robin": {
-    goods: "Участники ходят по кругу. На своём ходу каждый берёт самое ценное для себя из оставшихся благ.",
-    chores: "Участники ходят по кругу. На своём ходу каждый берёт наименее затратную для себя из оставшихся обязанностей.",
+    goods: "Участники по очереди выбирают по одной вещи. Каждый берёт самую ценную для себя из оставшихся. Порядок участников в каждом раунде одинаковый.",
+    chores: "Участники по очереди берут по одной работе. Каждый выбирает наименее затратную для себя из оставшихся. Порядок участников в каждом раунде одинаковый.",
   },
   MaxSW: {
-    goods: "Каждое благо получает участник, который оценил его выше всех после нормировки оценок. Это максимизирует общую полезность.",
+    goods: "Сначала оценки участников приводят к одной шкале. Затем каждую вещь получает тот, кто оценил её выше остальных. Так суммарная полезность максимальна.",
   },
   MinSW: {
-    chores: "Каждую обязанность получает участник, у которого её нормированная стоимость минимальна. Это минимизирует общие затраты.",
+    chores: "Сначала оценки участников приводят к одной шкале. Затем каждую работу получает тот, для кого она наименее затратна. Так общие затраты минимальны.",
   },
   "MNW (exact)": {
-    goods: "Перебирает дележи благ и выбирает тот, где произведение полезностей участников максимально.",
+    goods: "Алгоритм перебирает все варианты дележа благ и выбирает тот, у которого произведение полезностей участников наибольшее.",
   },
   "EF1-opt (exact)": {
-    goods: "Перебирает все дележи и минимизирует самый большой остаток зависти после удаления одного чужого блага. Из дележей с таким остатком выбирает самый полезный в сумме.",
-    chores: "Перебирает все дележи и минимизирует самый большой остаток зависти после удаления одной своей обязанности. Из дележей с таким остатком выбирает самый дешёвый в сумме.",
+    goods: "Для каждого дележа алгоритм находит пару, у которой после удаления самой ценной вещи из чужого набора остаётся больше всего зависти. Он выбирает делёж, где эта зависть минимальна. При равенстве выбирает вариант с большей суммарной полезностью.",
+    chores: "Для каждого распределения алгоритм находит пару, у которой после удаления самой затратной работы из своего набора остаётся больше всего зависти. Он выбирает вариант, где эта зависть минимальна. При равенстве выбирает вариант с меньшими общими затратами.",
   },
 };
 
@@ -279,7 +287,7 @@ const groupLabels = {
   "r=5": "Оценки 1 и 5",
   "r=10": "Оценки 1 и 10",
   no_ef: "Зависть неизбежна (no_ef)",
-  no_efx: "EFX+ недостижима (no_efx)",
+  no_efx: "Контрпримеры для обязанностей (no_efx)",
 };
 const fields = [...Object.keys(metrics), "ef1", "efx", "po", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
@@ -287,7 +295,7 @@ const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
 const reportFiles = [
   ["scaling_summary.csv", "Масштабирование · CSV"],
-  ["no_efx_chores.csv", "Без EFX · CSV"],
+  ["no_efx_chores.csv", "Контрпримеры для EFX+ · CSV"],
 ];
 const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
 const scoresFile = files => files["results.csv"] ? "results.csv" : "public_results.csv";
@@ -301,9 +309,9 @@ function quantity(count, one, few, many) {
 
 function runTitle(id) {
   const names = {
-    [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 промпта",
+    [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 инструкции",
     [scalingRun]: "Алгоритмы · 1 000 матриц · 10 размеров",
-    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера без EFX+",
+    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера для EFX+",
     "runs/legacy_3x6_reports/algorithms_3x6_n20": "Архивный отчёт · алгоритмы · 3×6",
     "runs/legacy_3x6_reports/model_gpt-6.1-sol": "Архивный отчёт · gpt-6.1-sol · 3×6",
     "runs/legacy_3x6_100matrices_algorithms": "Архив · алгоритмы · 100 матриц 3×6",
@@ -339,7 +347,7 @@ function archiveMetadata(id, files) {
   const multiModel = tags.find(tag => /^\d+models$/.test(tag));
   let scenario = "Сравнение дележей";
   if (folder === "scaling_no_ef") scenario = "Матрицы без EF";
-  else if (tags.includes("no-efx")) scenario = "Контрпримеры без EFX+";
+  else if (tags.includes("no-efx")) scenario = "Контрпримеры для EFX+";
   else if (tags.includes("no-ef")) scenario = "Матрицы без EF";
   else if (archive) scenario = algorithm ? "Архив алгоритмов" : "Архив модели";
   else if (algorithm) scenario = range ? "Масштабирование" : "Базовые алгоритмы";
@@ -498,7 +506,7 @@ function modelName(method, data = activeData) {
 
 function modelLabel(method, data = activeData) {
   const [, ...variants] = method.split(" · ");
-  return [modelName(method, data) || "Название модели неизвестно", ...variants].join(" · ");
+  return [modelName(method, data) || "Модель не указана", ...variants].join(" · ");
 }
 
 async function loadScalingRows(run) {
@@ -560,7 +568,7 @@ function updateFilters() {
   fillSelect(size, sizes.map(value => [value, value]));
   const bySize = domain.filter(row => row.setting === size.value);
   const groups = [...new Set(bySize.map(row => row.group))];
-  fillSelect(group, [["", "Все группы оценок"], ...groups.map(key => [key, groupLabels[key] || key])]);
+  fillSelect(group, [["", "Все типы оценок"], ...groups.map(key => [key, groupLabels[key] || key])]);
   get("size-field").hidden = sizes.length === 1;
   get("group-field").hidden = groups.length === 1;
   return bySize.filter(row => !group.value || row.group === group.value);
@@ -585,8 +593,8 @@ function renderMethodGroup(name, entries, axes, kind) {
     legend.append(item);
   }
   radarDetails.append(
-    element("summary", "Радар · все показатели"), legend,
-    element("p", "Чем ближе точка к краю, тем выше оценка. Ось EF1 показывает близость к выполнению условия. Доля дележей, прошедших EF1, указана в таблице.", "chart-note"),
+    element("summary", "Радарные диаграммы"), legend,
+    element("p", "Чем ближе точка к краю, тем лучше результат. На оси EF1 показано приближение к выполнению условия, а в таблице — доля дележей, которые его выполнили.", "chart-note"),
     radars,
   );
   const details = element("div", undefined, "detail-grid");
@@ -594,25 +602,25 @@ function renderMethodGroup(name, entries, axes, kind) {
   const barRows = element("div", undefined, "bars");
   barRows.id = name + "-bars";
   barRows.append(...bars(entries, kind));
-  const barTitle = element("h3", "Доля дележей, прошедших " + rateNames[rate.value]);
+  const barTitle = element("h3", rateTitles[rate.value]);
   barTitle.id = name + "-bar-title";
   barPanel.append(barTitle, barRows);
   const scorePanel = element("section", undefined, "panel");
   const scroll = element("div", undefined, "table-scroll");
   scroll.tabIndex = 0;
   scroll.setAttribute("role", "region");
-  scroll.setAttribute("aria-label", "Точные показатели");
+  scroll.setAttribute("aria-label", "Таблица результатов");
   const scores = element("table");
   const header = scores.createTHead().insertRow();
-  for (const label of [name === "model" ? "Модель · промпт" : "Метод",
-    "EF1", "SD-EF1", "EFX+", kind === "goods" ? "Польза" : "Стоимость"]) {
+  for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
+    "EF1", "SD-EF1", "EFX+", kind === "goods" ? "Полезность" : "Затраты"]) {
     const cell = element("th", label);
     cell.scope = "col";
     header.append(cell);
   }
   scores.createTBody().append(...table(entries, kind));
   scroll.append(scores);
-  scorePanel.append(element("h3", "Точные показатели"), scroll);
+  scorePanel.append(element("h3", "Таблица результатов"), scroll);
   details.append(barPanel, scorePanel);
   plots.replaceChildren(details, radarDetails);
   radars.querySelectorAll("canvas").forEach(canvas => observer.observe(canvas));
@@ -621,7 +629,7 @@ function renderMethodGroup(name, entries, axes, kind) {
 function showPrompt() {
   const prompt = promptExamples.get(promptChoice.value);
   get("prompt-caption").textContent = prompt
-    ? [prompt.setting, groupLabels[prompt.group] || prompt.group, "base_id = " + prompt.base_id].join(" · ")
+    ? [prompt.setting, groupLabels[prompt.group] || prompt.group, "Матрица " + prompt.base_id].join(" · ")
     : "";
   get("prompt-text").textContent = prompt?.text || "";
 }
@@ -652,10 +660,10 @@ function renderInteractive() {
   const [agents, items] = size.value.split("×").map(Number);
   const dimensions = Number.isFinite(agents) && Number.isFinite(items)
     ? quantity(agents, "участник", "участника", "участников") + " · " +
-      quantity(items, "позиция", "позиции", "позиций")
+      (kind === "goods" ? quantity(items, "вещь", "вещи", "вещей") : quantity(items, "работа", "работы", "работ"))
     : size.value;
-  get("selection").textContent = "Матриц на графиках — " + number.format(count) + " · " + dimensions
-    + (answers ? " · Ответов модели — " + number.format(answers) : "");
+  get("selection").textContent = "На графиках " + quantity(count, "матрица", "матрицы", "матриц") + " · " + dimensions
+    + (answers ? " · " + quantity(answers, "ответ модели", "ответа модели", "ответов модели") : "");
   showRateDescription(kind);
   const axes = get("extended").checked ? extendedAxes : paperAxes;
   const entries = summarize(rows);
@@ -726,7 +734,7 @@ function showScalingOverview() {
     container.replaceChildren();
     return;
   }
-  container.replaceChildren(element("p", "1 000 матриц · 10 размеров · Слева меняется n при m = 15, справа — m при n = 5.", "chart-note"));
+  container.replaceChildren(element("p", "1 000 матриц для 10 размеров. Слева сравниваем разное число участников при 15 позициях. Справа меняем число позиций при 5 участниках.", "chart-note"));
   appendScalingFigures(container, run.files);
   if (run.files["scaling_summary.csv"]) {
     const downloads = element("div", undefined, "downloads");
@@ -741,7 +749,7 @@ function scalingTable(rows) {
   scroll.setAttribute("aria-label", "Сводка по размерам");
   const data = element("table");
   const head = data.createTHead().insertRow();
-  for (const label of ["Размер", "Режим", "Метод", "Метрика", "Среднее", "Матриц"]) {
+  for (const label of ["Размер", "Тип задачи", "Метод", "Метрика", "Среднее", "Матриц"]) {
     const cell = element("th", label);
     cell.scope = "col";
     head.append(cell);
@@ -768,13 +776,14 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
   if (scaling?.length) {
     const sizes = scalingCounts(scaling);
     const count = [...sizes.values()].reduce((sum, count) => sum + count, 0);
-    report.append(element("h2", "Масштабирование по n и m"));
-    const stats = (count ? number.format(count) + " матриц · " : "") + sizes.size + " размеров";
+    report.append(element("h2", "Результаты по размерам задачи"));
+    const stats = (count ? quantity(count, "матрица", "матрицы", "матриц") + " · " : "")
+      + quantity(sizes.size, "размер", "размера", "размеров");
     report.append(element("p", stats, "chart-note"));
     const runId = activeRun.id;
     if ([...groupBy(scaling, row => row.kind).values()].some(rows =>
       scalingSlices(rows, "n_agents", "n_items").size || scalingSlices(rows, "n_items", "n_agents").size)) {
-      const link = element("a", "Интерактивные графики по n и m ↓", "chart-note");
+      const link = element("a", "Открыть интерактивные графики", "chart-note");
       link.href = "#scaling";
       link.addEventListener("click", () => scalingExplorer.selectRun(runId));
       report.append(link);
@@ -791,11 +800,12 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
     }
   }
   if (noEfx?.length) {
-    report.append(element("h2", "Обязанности без EFX"));
-    report.append(element("p", "Матриц — " + new Set(noEfx.map(row => row.setting)).size, "chart-note"));
+    report.append(element("h2", "Когда EFX+ недостижимо для обязанностей"));
+    const count = new Set(noEfx.map(row => row.setting)).size;
+    report.append(element("p", quantity(count, "матрица", "матрицы", "матриц"), "chart-note"));
     const scroll = element("div", undefined, "table-scroll");
     scroll.tabIndex = 0;
-    scroll.setAttribute("aria-label", "Результаты на матрицах без EFX");
+    scroll.setAttribute("aria-label", "Результаты на контрпримерах для EFX+");
     const data = element("table");
     const head = data.createTHead().insertRow();
     for (const label of ["Размер", "Метод", "EF1", "SD-EF1", "EFX+", "Приближение к EFX+", "SW"]) {
@@ -947,9 +957,9 @@ function showArchive() {
     : archiveLoaded ? "" : "Загрузка списка прогонов…";
   const empty = get("archive-empty");
   empty.hidden = !archiveLoaded || Boolean(matching.length);
-  empty.textContent = !runs.length ? "Пока нет доступных прогонов. Обновите список или откройте папку с результатами."
-    : from.value && to.value && from.value > to.value ? "Начальная дата позже конечной."
-    : "По этим фильтрам прогонов нет.";
+  empty.textContent = !runs.length ? "Прогонов пока нет. Обновите список или откройте папку с результатами."
+    : from.value && to.value && from.value > to.value ? "Укажите конечную дату не раньше начальной."
+    : "Нет подходящих прогонов. Измените или сбросьте фильтры.";
   get("archive-scroll").hidden = !matching.length;
   get("archive-scroll-hint").hidden = !matching.length;
   archiveRows.replaceChildren(...matching.map(archiveRow));
@@ -991,13 +1001,13 @@ function openLocalRuns() {
   }));
   folderStatus.hidden = false;
   if (!list.length) {
-    folderStatus.textContent = "Выберите папку с results.csv, public_results.csv или сводкой по размерам.";
+    folderStatus.textContent = "В папке нет CSV с результатами. Выберите папку прогона или папку runs.";
     return;
   }
   const previous = localRuns;
   localRuns = list;
   linkedRun = null;
-  folderStatus.textContent = "В архиве " + quantity(list.length, "прогон", "прогона", "прогонов") + " с компьютера.";
+  folderStatus.textContent = "Из папки загружено " + quantity(list.length, "прогон", "прогона", "прогонов") + ".";
   showRuns(localRuns[0].id);
   for (const run of previous) {
     Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
@@ -1028,7 +1038,7 @@ async function syncRuns(announce = false) {
     syncStatus.hidden = !announce;
   } catch {
     syncStatus.textContent = remoteRuns.length || !archiveLoaded
-      ? "GitHub недоступен. Показан сохранённый список."
+      ? "Не удалось обновить список с GitHub. Показываем сохранённые прогоны."
       : "Не удалось обновить список с GitHub.";
     syncStatus.hidden = false;
     get("link-status").hidden = !linkedRun;
@@ -1051,8 +1061,8 @@ exampleToggle.addEventListener("click", () => {
   exampleToggle.textContent = puzzleRemoved ? "Вернуть пазл" : "Убрать пазл";
   get("example-extra").setAttribute("data-removed", String(puzzleRemoved));
   get("example-verdict").textContent = puzzleRemoved
-    ? "У Бори осталось 2 балла. Аня предпочитает свою книгу. Эта пара проходит проверку EF1."
-    : "4 больше 3. Аня предпочитает набор Бори.";
+    ? "Без пазла набор Бори стоит 2 балла, а книга Ани — 3. Аня больше не завидует Боре."
+    : "По оценкам Ани, у Бори 4 балла, а у неё 3. Аня завидует Боре.";
 });
 
 for (const control of [group, size, get("reference"), ...kindControls]) {
@@ -1069,7 +1079,7 @@ rate.addEventListener("change", () => {
   showRateDescription(visibleKind);
   for (const [name, entries] of Object.entries(visible)) {
     const title = get(name + "-bar-title");
-    if (title) title.textContent = "Доля дележей, прошедших " + rateNames[rate.value];
+    if (title) title.textContent = rateTitles[rate.value];
     get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
   }
 });

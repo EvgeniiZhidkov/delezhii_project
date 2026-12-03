@@ -3,13 +3,13 @@
 const scalingMetrics = {
   ef1_alpha: "Приближение к EF1",
   sw_ratio: "Суммарная эффективность",
-  sd_ef1: "Доля SD-EF1",
+  sd_ef1: "Доля дележей с SD-EF1",
   efx_alpha: "Приближение к EFX+",
-  efx: "Доля EFX+",
+  efx: "Доля дележей с EFX+",
   nw_ratio_lower: "MNW · нижняя оценка",
-  nw_ratio: "MNW · точный ориентир",
+  nw_ratio: "MNW · сравнение с максимумом",
   ef_alpha: "Приближение к EF",
-  ef1: "Доля EF1",
+  ef1: "Доля дележей с EF1",
 };
 
 const chartColors = ["#187c65", "#b74b27", "#3d5c9e", "#87547e", "#70601b", "#346f91"];
@@ -119,7 +119,7 @@ class ScalingPlot {
     }
     const table = element("table");
     const header = table.createTHead().insertRow();
-    const labels = ["Метод", "Среднее", ...(this.intervals ? ["95%-й интервал"] : []), "Матриц"];
+    const labels = ["Метод", "Среднее", ...(this.intervals ? ["95%-й интервал"] : []), "С оценкой / всего"];
     for (const label of labels) {
       const cell = element("th", label);
       cell.scope = "col";
@@ -288,7 +288,7 @@ class ScalingExplorer {
     this.kind.disabled = this.metric.disabled = this.intervals.disabled = true;
     fillSelect(this.kind, []);
     if (!run) {
-      this.status.textContent = "Сводки по размерам пока недоступны.";
+      this.status.textContent = "Нет прогонов с данными по размерам.";
       return;
     }
     this.run.value = run.id;
@@ -314,7 +314,7 @@ class ScalingExplorer {
     } catch {
       if (generation !== this.generation) return;
       this.active = undefined;
-      this.status.textContent = "Не удалось загрузить сводку по размерам.";
+      this.status.textContent = "Не удалось загрузить данные. Выберите другой прогон или обновите список.";
     }
   }
 
@@ -343,12 +343,13 @@ class ScalingExplorer {
     this.metric.disabled = !canPlot || available.length < 2;
     this.intervals.disabled = !canPlot || !hasIntervals;
     if (!canPlot) {
-      this.status.textContent = "Для сравнения нужны хотя бы два размера с одинаковым n или m.";
+      this.status.textContent = "Для графика нужны хотя бы два размера с одинаковым числом участников или позиций. Выберите другой прогон.";
       return;
     }
     const sizes = scalingCounts(rows);
     const count = [...sizes.values()].reduce((total, value) => total + value, 0);
-    this.status.textContent = number.format(count) + " матриц · " + sizes.size + " размеров";
+    this.status.textContent = quantity(count, "матрица", "матрицы", "матриц") + " · "
+      + quantity(sizes.size, "размер", "размера", "размеров");
     this.renderLegend(methods);
   }
 
