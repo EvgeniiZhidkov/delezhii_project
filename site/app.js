@@ -356,7 +356,7 @@ function table(entries, kind) {
 function downloadLink(path, label, filename) {
   const link = element("a", label);
   link.href = path;
-  if (path.startsWith("https://")) {
+  if (path.startsWith("https://") || (filename === "report.html" && !path.startsWith("blob:"))) {
     link.target = "_blank";
     link.rel = "noopener";
   } else {
@@ -1044,6 +1044,11 @@ function archiveRow(run) {
   const name = [scoresFile(run.files), "scaling_summary.csv", "no_efx_chores.csv"]
     .find(filename => run.files[filename]);
   files.append(downloadLink(run.files[name], "CSV", name));
+  if (run.files["report.html"]) {
+    const report = downloadLink(run.files["report.html"], "Сводка", "report.html");
+    report.setAttribute("aria-label", "Сводный отчёт · " + run.label);
+    files.append(report);
+  }
   const plot = "scaling_paper_goods.png";
   if (run.files[plot]) {
     const image = downloadLink(run.files[plot], "PNG", plot);
@@ -1171,7 +1176,8 @@ async function syncRuns(announce = false) {
       if (tree.truncated) throw new Error("Incomplete run list");
       revision = sha;
       const origin = "https://raw.githubusercontent.com/" + repository + "/" + sha + "/";
-      remoteRuns = await catalog(tree.tree.filter(entry => entry.type === "blob"), ({ path }) => origin + encodePath(path));
+      remoteRuns = await catalog(tree.tree.filter(entry => entry.type === "blob"), ({ path }) =>
+        path.endsWith("/report.html") ? encodePath(path) : origin + encodePath(path));
       showRuns();
     }
     syncStatus.textContent = "Список обновлён.";
