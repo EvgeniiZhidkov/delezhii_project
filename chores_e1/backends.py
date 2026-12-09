@@ -1,14 +1,18 @@
-"""Isolated Codex sessions and follow-ups in a fork of a saved session."""
+"""Model calls and follow-ups through Codex CLI or the official DeepSeek API."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import time
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .config import ModelConfig
 from .prompts import read_json
@@ -31,6 +35,28 @@ class BackendReply:
 
     def record(self):
         return asdict(self)
+
+
+class ConfiguredBackend:
+    def __init__(self, models=()):
+        self.backends = {}
+        for model in models:
+            self._for_model(model)
+
+    @property
+    def version(self):
+        return "; ".join(backend.version for backend in self.backends.values())
+
+    def _for_model(self, model):
+        if model.backend not in self.backends:
+            self.backends[model.backend] = DeepSeekBackend() if model.backend == "api" else CodexBackend()
+        return self.backends[model.backend]
+
+    def __call__(self, prompt, model, call_dir, *, cancel=None):
+        return self._for_model(model)(prompt, model, call_dir, cancel=cancel)
+
+    def explain(self, prompt, model, original_call, call_dir):
+        return self._for_model(model).explain(prompt, model, original_call, call_dir)
 
 
 def codex_command(executable, model, reply_path, *, fork_from=None):
@@ -218,5 +244,128 @@ class CodexBackend:
         reply.seconds = time.perf_counter() - started
         metadata = {"cli_version": self.version, "model_config": asdict(model), "command": command,
                     "tool_policy": "no tools; CLI items checked", "fork_from": original_session, **reply.record()}
+        (call_dir / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        return reply
+
+
+DEEPSEEK_API_URL = "https://api.deepseek.com/chat/completions"
+DEEPSEEK_API_KEY_ENV = "E4_DEEPSEEK_API_KEY"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEEPSEEK_ENV_FILES = (PROJECT_ROOT / ".env", PROJECT_ROOT.parent / "expiremtn" / ".env")
+
+
+def _deepseek_api_key():
+    key = os.environ.get(DEEPSEEK_API_KEY_ENV, "").strip()
+    if key:
+        return key
+    for path in DEEPSEEK_ENV_FILES:
+        try:
+            with path.open(encoding="utf-8-sig") as source:
+                for line in source:
+                    name, separator, value = line.lstrip().removeprefix("export ").partition("=")
+                    if not separator or name.strip() != DEEPSEEK_API_KEY_ENV:
+                        continue
+                    fields = shlex.split(value, comments=True)
+                    if len(fields) > 1:
+                        raise ValueError
+                    key = fields[0] if fields else ""
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            raise RuntimeError(f"Не удалось прочитать {DEEPSEEK_API_KEY_ENV} из {path}") from None
+        if key:
+            return key
+    raise RuntimeError(f"Задайте {DEEPSEEK_API_KEY_ENV} в окружении или в .env")
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class DeepSeekBackend:
+    version = "DeepSeek Chat Completions"
+
+    def __init__(self):
+        self._api_key = _deepseek_api_key()
+        if any(c.isspace() for c in self._api_key) or not self._api_key.isascii():
+            raise RuntimeError(f"Некорректное значение {DEEPSEEK_API_KEY_ENV}")
+
+    def __call__(self, prompt: str, model: ModelConfig, call_dir: Path, *, cancel=None):
+        return self._request(prompt, model, call_dir, cancel=cancel)
+
+    def explain(self, prompt: str, model: ModelConfig, original_call: Path, call_dir: Path):
+        return self._request(prompt, model, call_dir, original_call=original_call)
+
+    def _request(self, prompt, model, call_dir, *, cancel=None, original_call=None):
+        call_dir.mkdir(parents=True, exist_ok=False)
+        (call_dir / "prompt.txt").write_text(prompt, encoding="utf-8")
+        reply = BackendReply()
+        started = time.monotonic()
+        finish_reason = None
+        try:
+            if cancel is not None and cancel.is_set():
+                raise RuntimeError("Запрос отменён")
+            messages = []
+            if original_call is not None:
+                try:
+                    original_prompt = (original_call / "prompt.txt").read_text(encoding="utf-8")
+                    original_reply = (original_call / "reply.txt").read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    raise RuntimeError("Не удалось прочитать сохранённый диалог DeepSeek") from None
+                messages.extend([
+                    {"role": "user", "content": original_prompt},
+                    {"role": "assistant", "content": original_reply},
+                ])
+            messages.append({"role": "user", "content": prompt})
+            payload = {"model": model.model, "messages": messages}
+            if model.reasoning_effort:
+                payload["reasoning_effort"] = model.reasoning_effort
+            if model.max_tokens is not None:
+                payload["max_tokens"] = model.max_tokens
+            request = Request(DEEPSEEK_API_URL, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                              headers={"Authorization": f"Bearer {self._api_key}",
+                                       "Content-Type": "application/json", "Accept": "application/json"})
+            with build_opener(_NoRedirect()).open(request, timeout=model.timeout) as response:
+                result = read_json(response.read().decode("utf-8"))
+            if cancel is not None and cancel.is_set():
+                raise RuntimeError("Запрос отменён")
+            choice = result["choices"][0]
+            finish_reason = choice["finish_reason"]
+            message = choice["message"]
+            if not isinstance(message, dict):
+                raise ValueError("Некорректное сообщение модели")
+            if message.get("tool_calls"):
+                raise RuntimeError("DeepSeek вернул вызов инструмента")
+            if finish_reason in {"content_filter", "insufficient_system_resource", "aborted", "tool_calls"}:
+                raise RuntimeError(f"DeepSeek не завершил ответ ({finish_reason})")
+            content = message["content"]
+            if content is not None and not isinstance(content, str):
+                raise ValueError("Некорректное содержимое ответа")
+            model_name, request_id = result["model"], result["id"]
+            if not all(isinstance(value, str) and value for value in (model_name, request_id)):
+                raise ValueError("Некорректные данные о запросе")
+            reply.raw = content or ""
+            reply.usage = result.get("usage")
+            reply.resolved_models = [model_name]
+            reply.session_id = request_id
+            (call_dir / "reply.txt").write_text(reply.raw, encoding="utf-8")
+        except HTTPError as exc:
+            reply.error = f"DeepSeek API вернул HTTP {exc.code}"
+            exc.close()
+        except TimeoutError:
+            reply.error = f"Таймаут DeepSeek ({model.timeout:g} с)"
+        except URLError as exc:
+            reply.error = (f"Таймаут DeepSeek ({model.timeout:g} с)" if isinstance(exc.reason, TimeoutError)
+                           else "Ошибка соединения с DeepSeek API")
+        except (HTTPException, OSError):
+            reply.error = "Ошибка соединения с DeepSeek API"
+        except (KeyError, IndexError, TypeError, ValueError):
+            reply.error = "DeepSeek API вернул некорректный ответ"
+        except RuntimeError as exc:
+            reply.error = str(exc)
+        reply.seconds = time.monotonic() - started
+        metadata = {"model_config": asdict(model), "url": DEEPSEEK_API_URL, "finish_reason": finish_reason,
+                    **reply.record()}
         (call_dir / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         return reply

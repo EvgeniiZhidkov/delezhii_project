@@ -98,3 +98,22 @@ class DashboardTests(unittest.TestCase):
                 "prompts": [{"setting": "3×6", "base_id": 0, "group": "paper", "kind": "goods",
                              "method": "Codex", "text": "Распредели блага.\n"}],
             })
+
+    def test_public_export_computes_joint_fairness_for_each_allocation(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "results.csv").write_text(
+                "setting,base_id,group,kind,method,ef1,efx,sd_ef1\n"
+                "3×6,0,paper,goods,DeepSeek,True,True,True\n"
+                "3×6,1,paper,goods,DeepSeek,True,False,True\n"
+                "3×6,0,paper,chores,Round-Robin,True,True,\n",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                [sys.executable, str(ROOT / "site" / "export_results.py"), str(folder)],
+                check=True,
+            )
+            with (folder / "public_results.csv").open(encoding="utf-8", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([(row["efx_sd_ef1"], row["all_fair"]) for row in rows],
+                             [("True", "True"), ("False", "False"), ("", "")])

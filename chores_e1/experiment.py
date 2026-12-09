@@ -1,8 +1,7 @@
 """Run E1 and replay saved raw answers through the current independent checker."""
 from __future__ import annotations
 
-from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -21,8 +20,8 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
-from .backends import CodexBackend
-from .config import ExperimentConfig
+from .backends import BackendReply, CodexBackend, ConfiguredBackend
+from .config import ExperimentConfig, ModelConfig
 from .data import generate_instances
 from .diagnostics import explain_allocations
 from .evaluation import build_evaluation
@@ -54,7 +53,7 @@ JOURNAL_SCHEMA = 4
 
 def trial_plan(config, instances, *, schema=JOURNAL_SCHEMA):
     for instance in instances:
-        for kind in ("goods", "chores"):
+        for kind in config.kinds:
             yield instance, kind, "reference", 0, None, None
             if schema == 2:
                 yield instance, kind, "heuristic", 0, None, None
@@ -166,45 +165,101 @@ def run_directory_name(config, timestamp, run_id):
     return "_".join([*parts, timestamp, run_id])
 
 
-def _model_replies(config, instances, backend, directory):
-    calls = (
-        (make_prompt(instance.weights, kind, row_total=config.row_total, variant=variant),
-         model, directory / "calls" / f"{position:06d}")
-        for position, (instance, kind, source, _, model, variant) in enumerate(trial_plan(config, instances), 1)
+def _model_calls(config, plan):
+    return [
+        (position, make_prompt(instance.weights, kind, row_total=config.row_total, variant=variant), model)
+        for position, (instance, kind, source, _, model, variant) in enumerate(plan, 1)
         if source == "model"
-    )
+    ]
+
+
+def saved_model_replies(config, directory, *, calls=None):
+    """Load finished calls for the same protocol, including replies with format errors."""
+    directory = Path(directory)
+    manifest = read_json((directory / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["schema"] != JOURNAL_SCHEMA or manifest["prompt_version"] != PROMPT_VERSION:
+        raise ValueError("Версия журнала или промпта отличается от текущей")
+    saved_config = ExperimentConfig.from_dict(manifest["config"])
+    if replace(saved_config, jobs=config.jobs, output_dir=config.output_dir,
+               explain_deviations=config.explain_deviations,
+               explanation_limit=config.explanation_limit) != config:
+        raise ValueError("Настройки эксперимента отличаются от сохранённого прогона")
+    if calls is None:
+        calls = _model_calls(config, trial_plan(config, generate_instances(config)))
+    replies = {}
+    for position, prompt, model in calls:
+        call_dir = directory / "calls" / f"{position:06d}"
+        path = call_dir / "metadata.json"
+        if not path.is_file():
+            continue
+        metadata = read_json(path.read_text(encoding="utf-8"))
+        if metadata["error"] is not None:
+            continue
+        if (ModelConfig(**metadata["model_config"]) != model
+                or (call_dir / "prompt.txt").read_text(encoding="utf-8") != prompt):
+            raise ValueError(f"Модель или промпт отличаются в сохранённом запросе {position}")
+        if (call_dir / "reply.txt").read_text(encoding="utf-8") != metadata["raw"]:
+            raise ValueError(f"Сохранённый ответ не совпадает с метаданными запроса {position}")
+        replies[position] = BackendReply(**{key: metadata[key] for key in BackendReply.__dataclass_fields__})
+    return replies
+
+
+def _model_replies(config, calls, backend, directory, reused):
+    def call_dir(position):
+        return directory / "calls" / f"{position:06d}"
+
     if config.jobs == 1:
-        for prompt, model, call_dir in calls:
-            yield prompt, backend(prompt, model, call_dir)
+        for position, prompt, model in calls:
+            yield prompt, reused[position] if position in reused else backend(prompt, model, call_dir(position))
         return
 
     cancel = Event()
-    call = partial(backend, cancel=cancel) if isinstance(backend, CodexBackend) else backend
+    call = partial(backend, cancel=cancel) if isinstance(backend, (CodexBackend, ConfiguredBackend)) else backend
     pool = ThreadPoolExecutor(max_workers=config.jobs)
+    remaining = (item for item in calls if item[0] not in reused)
+    pending = {}
+    ready = dict(reused)
+    failed = False
+
+    def refill():
+        for position, prompt, model in islice(remaining, config.jobs - len(pending)):
+            pending[pool.submit(call, prompt, model, call_dir(position))] = position
+
     try:
-        submitted = ((prompt, pool.submit(call, prompt, model, call_dir)) for prompt, model, call_dir in calls)
-        pending = deque(islice(submitted, config.jobs))
-        while pending:
-            prompt, future = pending.popleft()
-            # Wait in plan order and give the writer a chance to stop on error before refilling.
-            yield prompt, future.result()
-            next_call = next(submitted, None)
-            if next_call is not None:
-                pending.append(next_call)
+        refill()
+        for position, prompt, _ in calls:
+            while position not in ready:
+                finished, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in finished:
+                    reply = future.result()
+                    ready[pending.pop(future)] = reply
+                    failed = failed or reply.error is not None
+                # Keep the journal ordered while refilling slots freed by later replies.
+                if position not in ready and not failed:
+                    refill()
+            yield prompt, ready.pop(position)
+            if not failed:
+                refill()
     finally:
         cancel.set()
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def run_experiment(config=None, *, backend=None, progress=None):
+def run_experiment(config=None, *, backend=None, progress=None, resume_from=None):
     config = config or ExperimentConfig()
     instances = generate_instances(config)
+    plan = list(trial_plan(config, instances))
+    calls = _model_calls(config, plan)
+    reused = saved_model_replies(config, resume_from, calls=calls) if resume_from is not None else {}
     # Fail before solving baselines if a requested backend is unavailable.
     if config.models and backend is None:
-        backend = CodexBackend()
+        backend = ConfiguredBackend(config.models)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
     directory = Path(config.output_dir) / run_directory_name(config, timestamp, uuid4().hex[:8])
     directory.mkdir(parents=True, exist_ok=False)
+    for position in reused:
+        call_name = f"{position:06d}"
+        shutil.copytree(Path(resume_from) / "calls" / call_name, directory / "calls" / call_name)
     source_dir = directory / "source"
     source_dir.mkdir()
     hashes = {}
@@ -220,17 +275,18 @@ def run_experiment(config=None, *, backend=None, progress=None):
     manifest = {"schema": JOURNAL_SCHEMA, "config": config.record(), "prompt_version": PROMPT_VERSION,
                 "python": platform.python_version(), "packages": versions, "source_sha256": hashes,
                 "backend_version": getattr(backend, "version", None)}
+    if resume_from is not None:
+        manifest["resume"] = {"source": str(Path(resume_from).resolve()), "reused_trials": list(reused)}
     (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     rows, references = [], []
     reference = None
-    model_calls = len(config.models) * len(config.prompt_variants) * config.repeats
-    plan_size = len(instances) * (7 + 2 * model_calls)
+    plan_size = len(plan)
     evaluation = None
     with (directory / "journal.jsonl").open("x", encoding="utf-8") as journal, closing(
-        _model_replies(config, instances, backend, directory)
+        _model_replies(config, calls, backend, directory, reused)
     ) as replies:
         emit(journal, {"type": "config", **manifest})
-        for position, (instance, kind, source, repeat, model, variant) in enumerate(trial_plan(config, instances), 1):
+        for position, (instance, kind, source, repeat, model, variant) in enumerate(plan, 1):
             record = {"type": "trial", "key": key_for(instance, kind, source, repeat, model, variant),
                       **instance.record(), "kind": kind, "source": source, "repeat": repeat}
             if source == "reference":
@@ -325,14 +381,17 @@ def analyze_file(path, *, allow_partial=False):
                 default_variant = LEGACY_PROMPT_VARIANT if schema < JOURNAL_SCHEMA else None
                 if record.get("prompt_variant", default_variant) != variant:
                     raise ValueError("Вариант промпта отличается от плана")
-                if record.get("prompt") != expected_prompt or record.get("model_config") != model.__dict__:
+                saved_model = record.get("model_config")
+                if isinstance(saved_model, dict):
+                    saved_model = {"backend": "codex", "max_tokens": None, **saved_model}
+                if record.get("prompt") != expected_prompt or saved_model != model.__dict__:
                     raise ValueError("Промпт или модель отличаются от плана")
                 if record.get("method") != model_method(model.label, variant, config.prompt_variants):
                     raise ValueError("Метка модели отличается от плана")
                 if record.get("backend", {}).get("error") is not None:
                     if allow_partial:
                         break
-                    raise ValueError("Прогон прерван ошибкой CLI")
+                    raise ValueError("Прогон прерван ошибкой запроса к модели")
             scored = score_record(record, instance, config, reference, evaluation)
             if scored is not None:
                 rows.append(scored)

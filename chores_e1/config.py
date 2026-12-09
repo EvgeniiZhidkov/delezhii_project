@@ -45,16 +45,28 @@ class ModelConfig:
     model: str | None = None
     reasoning_effort: str | None = None
     timeout: float = 180.0
+    backend: str = "codex"
+    max_tokens: int | None = None
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
             raise ValueError("Задайте непустую метку модели")
         if self.model is not None and (not isinstance(self.model, str) or not self.model.strip()):
             raise ValueError("model: непустое имя модели либо None")
+        if self.backend not in ("codex", "api"):
+            raise ValueError("backend должен быть codex или api")
+        if self.backend == "api" and self.model is None:
+            raise ValueError("Укажите имя модели DeepSeek для backend='api'")
         if self.reasoning_effort not in {None, "minimal", "low", "medium", "high", "xhigh"}:
             raise ValueError("Неизвестный reasoning_effort")
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("timeout должен быть положительным и конечным")
+        if self.max_tokens is not None:
+            if self.backend != "api":
+                raise ValueError("max_tokens поддерживается только для DeepSeek API")
+            positive_int(self.max_tokens, "max_tokens")
+            if self.max_tokens > 393_216:
+                raise ValueError("max_tokens не может превышать 393216")
 
 
 @dataclass(frozen=True)
@@ -75,6 +87,7 @@ class ExperimentConfig:
     jobs: int = 1
     explain_deviations: bool = False
     explanation_limit: int = 5
+    kinds: tuple[str, ...] = ("goods", "chores")
 
     def __post_init__(self):
         positive_int(self.n_base, "n_base")
@@ -83,6 +96,12 @@ class ExperimentConfig:
         positive_int(self.explanation_limit, "explanation_limit")
         if type(self.explain_deviations) is not bool:
             raise ValueError("explain_deviations: ожидается логическое значение")
+        kinds = self.kinds
+        if (not isinstance(kinds, (tuple, list)) or not kinds
+                or any(kind not in ("goods", "chores") for kind in kinds)
+                or len(set(kinds)) != len(kinds)):
+            raise ValueError("kinds: выберите разные постановки из goods и chores")
+        object.__setattr__(self, "kinds", tuple(kinds))
         if type(self.seed) is not int or self.seed < 0:
             raise ValueError("seed: неотрицательное целое")
         if type(self.paper_lambda) is not int or not 0 <= self.paper_lambda < 50:

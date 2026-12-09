@@ -12,6 +12,7 @@ ROOT = SITE.parent
 DATA_FILES = {"results.csv", "public_results.csv", "scaling_summary.csv", "no_efx_chores.csv"}
 PUBLIC_FILES = DATA_FILES | {
     "manifest.json", "model_details.json", "summary.csv", "radar_summary.csv", "bootstrap.csv",
+    "answers.jsonl", "allocations.jsonl", "explanations.jsonl", "report.html",
     *(f"{scheme}_radar_{index}.pdf" for scheme in ("paper", "extended") for index in (1, 2)),
     *(f"scaling_{axis}_{kind}.png" for axis in ("paper", "n", "m") for kind in ("goods", "chores")),
 }

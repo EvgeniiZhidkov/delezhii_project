@@ -18,8 +18,6 @@ const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionD
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 2 });
 const rateLabel = value => value === null ? "н/д" : percent.format(value);
 const get = id => document.getElementById(id);
-const group = get("group");
-const size = get("size");
 const archiveFilters = get("archive-filters");
 const archiveRows = get("archive-rows");
 const archiveSort = [...document.querySelectorAll(".archive-table th[data-sort]")];
@@ -36,6 +34,8 @@ const rateTitles = {
   ef1: "Доля дележей, прошедших проверку EF1",
   sd_ef1: "Доля дележей, прошедших проверку SD-EF1",
   efx: "Доля дележей, прошедших проверку EFX+",
+  efx_sd_ef1: "Доля дележей с EFX+ и SD-EF1",
+  all_fair: "Доля дележей с EF1, EFX+ и SD-EF1",
   po: "Доля Парето-оптимальных дележей",
 };
 const promptChoice = get("prompt-choice");
@@ -49,6 +49,8 @@ const rateDescriptions = {
     goods: "Зависть должна исчезнуть, какую бы вещь с оценкой выше нуля ни убрали из чужого набора.",
     chores: "Зависть должна исчезнуть, какую бы работу с ненулевой стоимостью ни убрали из своего набора.",
   },
+  efx_sd_ef1: "Один и тот же делёж проходит проверки EFX+ и SD-EF1.",
+  all_fair: "Один и тот же делёж проходит проверки EF1, EFX+ и SD-EF1.",
   po: "Делёж Парето-оптимален, если нельзя улучшить результат одного участника без ухудшения результата другого.",
 };
 const settings = new WeakMap();
@@ -62,6 +64,90 @@ function element(tag, content, className) {
   if (className) node.className = className;
   return node;
 }
+
+function createFacet(id, onChange) {
+  const control = get(id);
+  const summary = control.querySelector("summary");
+  const options = control.querySelector(".facet-options");
+  const allLabel = summary.textContent;
+  const label = control.parentElement.firstChild.textContent.trim();
+  let entries = new Map();
+  let selected = null;
+  let selectAll;
+
+  function matches(value) {
+    return selected === null || selected.has(value);
+  }
+
+  function sync() {
+    const count = selected === null ? entries.size : selected.size;
+    const text = selected === null ? allLabel : count === 1 ? entries.get([...selected][0]) : `Выбрано ${count}`;
+    summary.textContent = text;
+    summary.setAttribute("aria-label", `${label} · ${text}`);
+    selectAll.checked = count === entries.size;
+    selectAll.indeterminate = count > 0 && count < entries.size;
+    for (const input of options.querySelectorAll("input[data-option]")) input.checked = matches(input.value);
+  }
+
+  function checkbox(text, value) {
+    const item = element("label");
+    const input = element("input");
+    input.type = "checkbox";
+    if (value !== undefined) {
+      input.dataset.option = "";
+      input.value = value;
+    }
+    item.append(input, document.createTextNode(text));
+    options.append(item);
+    return input;
+  }
+
+  options.addEventListener("change", event => {
+    selected = event.target === selectAll
+      ? selectAll.checked ? null : new Set()
+      : new Set([...options.querySelectorAll("input[data-option]:checked")].map(input => input.value));
+    if (selected?.size === entries.size) selected = null;
+    sync();
+    onChange();
+  });
+  control.addEventListener("keydown", event => {
+    if (event.key === "Escape" && control.open) {
+      control.open = false;
+      summary.focus();
+    }
+  });
+  summary.addEventListener("click", () => {
+    for (const other of document.querySelectorAll(".facet[open]")) if (other !== control) other.open = false;
+  });
+
+  return {
+    matches,
+    restricted: () => selected !== null,
+    reset() {
+      selected = null;
+      if (selectAll) sync();
+    },
+    fill(choices) {
+      const next = new Map(choices);
+      if (selectAll && entries.size === next.size && [...next].every(([key, text]) => entries.get(key) === text)) return;
+      if (selected !== null) {
+        const remaining = new Set([...selected].filter(value => next.has(value)));
+        selected = remaining.size ? remaining : null;
+      }
+      entries = next;
+      options.replaceChildren();
+      selectAll = checkbox("Выбрать всё");
+      for (const [value, text] of entries) checkbox(text, value);
+      sync();
+    },
+  };
+}
+
+document.addEventListener("click", event => {
+  for (const control of document.querySelectorAll(".facet[open]")) {
+    if (!control.contains(event.target)) control.open = false;
+  }
+});
 
 const algorithmDescriptions = {
   "Round-Robin": {
@@ -256,7 +342,7 @@ function table(entries, kind) {
     const method = element("th");
     method.scope = "row";
     method.append(methodTitle(entry, kind));
-    const cells = ["ef1", "sd_ef1", "efx"].map(key => element("td", rateLabel(entry.values[key])));
+    const cells = ["ef1", "efx", "sd_ef1", "all_fair"].map(key => element("td", rateLabel(entry.values[key])));
     const total = entry.values.total === null ? "н/д" : number.format(entry.values.total);
     row.append(method, ...cells, element("td", total));
     return row;
@@ -279,7 +365,7 @@ const repository = "EvgeniiZhidkov/delezhii_project";
 const api = "https://api.github.com/repos/" + repository;
 const pilotRun = "runs/3x6_5matrices_gpt-6.1-sol_4prompts";
 const scalingRun = "runs/10sizes-3x6-to-10x50_1000matrices_algorithms";
-const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv)$/;
+const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv|(?:answers|allocations|explanations)\.jsonl|report\.html)$/;
 const groupLabels = {
   paper: "Похожие предпочтения (paper)",
   uniform: "Независимые оценки (uniform)",
@@ -289,7 +375,7 @@ const groupLabels = {
   no_ef: "Зависть неизбежна (no_ef)",
   no_efx: "Контрпримеры для обязанностей (no_efx)",
 };
-const fields = [...Object.keys(metrics), "ef1", "efx", "po", "total"];
+const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "po", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
 const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
@@ -309,6 +395,7 @@ function quantity(count, one, few, many) {
 
 function runTitle(id) {
   const names = {
+    "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209": "DeepSeek Flash · 150 матриц · обязанности с повторами",
     [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 инструкции",
     [scalingRun]: "Алгоритмы · 1 000 матриц · 10 размеров",
     "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера для EFX+",
@@ -327,7 +414,7 @@ function runTitle(id) {
   const size = sizes ? quantity(Number(sizes[1]), "размер", "размера", "размеров") : shape.replace("x", "×");
   const descriptors = tags.split("_");
   const mode = descriptors.includes("algorithms") ? "Алгоритмы"
-    : descriptors.find(tag => /^(gpt|claude|gemini)-/i.test(tag)) || "Модель";
+    : descriptors.find(tag => /^(gpt|claude|gemini|deepseek)-/i.test(tag)) || "Модель";
   const special = descriptors.includes("no-efx") ? " · без EFX+" : descriptors.includes("no-ef") ? " · без EF" : "";
   return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special,
     day + "." + month + " · " + key.slice(0, 4)].join(" · ");
@@ -343,7 +430,7 @@ function archiveMetadata(id, files) {
   const tags = (match?.[3] || folder).split("_");
   const algorithm = tags.includes("algorithms");
   const archive = id.startsWith("runs/legacy_");
-  const model = tags.find(tag => /^(?:gpt|claude|gemini|o\d)-/i.test(tag));
+  const model = tags.find(tag => /^(?:gpt|claude|gemini|deepseek|o\d)-/i.test(tag));
   const multiModel = tags.find(tag => /^\d+models$/.test(tag));
   let scenario = "Сравнение дележей";
   if (folder === "scaling_no_ef") scenario = "Матрицы без EF";
@@ -351,6 +438,7 @@ function archiveMetadata(id, files) {
   else if (tags.includes("no-ef")) scenario = "Матрицы без EF";
   else if (archive) scenario = algorithm ? "Архив алгоритмов" : "Архив модели";
   else if (algorithm) scenario = range ? "Масштабирование" : "Базовые алгоритмы";
+  else if (tags.includes("combined")) scenario = "Обязанности с повторами";
   else if (tags.includes("free-check")) scenario = "С самопроверкой";
   else if (tags.includes("free")) scenario = "Без заданной метрики";
   else if (tags.includes("ef1-welfare")) scenario = "EF1 и общая польза";
@@ -457,7 +545,12 @@ function groupBy(rows, key) {
 }
 
 const averages = rows => Object.fromEntries(fields.map(key => [key, average(rows, key)]));
-const instanceKey = row => JSON.stringify([row.group, row.base_id]);
+const instanceKey = row => JSON.stringify([row.setting, row.group, row.base_id]);
+
+function jointRate(row, keys) {
+  const checks = keys.map(key => numeric(row[key]));
+  return checks.includes(null) ? null : Number(checks.every(value => value === 1));
+}
 
 function scalingCounts(rows) {
   return new Map([...groupBy(rows, row => row.setting)].map(([setting, scores]) => [
@@ -523,9 +616,9 @@ async function loadScalingRows(run) {
 function summarize(rows) {
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
     const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
-      ({ ...averages(repeats), base_id: repeats[0].base_id }));
+      ({ ...averages(repeats), base_id: repeats[0].base_id, setting: repeats[0].setting }));
     // Match radar_table: average repeats, then groups sharing a base, then bases.
-    const bases = [...groupBy(instances, row => row.base_id).values()].map(averages);
+    const bases = [...groupBy(instances, row => JSON.stringify([row.setting, row.base_id])).values()].map(averages);
     const values = Object.fromEntries(fields.map(key =>
       [key, average(Object.hasOwn(metrics, key) ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
@@ -555,6 +648,13 @@ let loadId = 0;
 let revision;
 let syncing = false;
 
+const archiveFacets = Object.fromEntries(["scenario", "model", "size"]
+  .map(key => [key, createFacet("archive-" + key, showArchive)]));
+const resultFacets = Object.fromEntries(["size", "group", "methods"]
+  .map(key => [key, createFacet(key, renderInteractive)]));
+const resetFacets = facets => Object.values(facets).forEach(facet => facet.reset());
+const hasFacetSelection = facets => Object.values(facets).some(facet => facet.restricted());
+
 function updateFilters() {
   const rows = activeData.rows;
   for (const input of kindControls) input.disabled = !rows.some(row => row.kind === input.value);
@@ -565,13 +665,17 @@ function updateFilters() {
   }
   const domain = rows.filter(row => row.kind === kind.value);
   const sizes = [...new Set(domain.map(row => row.setting))].sort(compareNames);
-  fillSelect(size, sizes.map(value => [value, value]));
-  const bySize = domain.filter(row => row.setting === size.value);
-  const groups = [...new Set(bySize.map(row => row.group))];
-  fillSelect(group, [["", "Все типы оценок"], ...groups.map(key => [key, groupLabels[key] || key])]);
+  const groups = [...new Set(domain.map(row => row.group))];
+  const methods = new Map(domain.map(row => [row.method, row.source === "model" ? modelLabel(row.method) : row.method]));
+  resultFacets.size.fill(sizes.map(value => [value, value]));
+  resultFacets.group.fill(groups.map(key => [key, groupLabels[key] || key]));
+  resultFacets.methods.fill(methods);
   get("size-field").hidden = sizes.length === 1;
   get("group-field").hidden = groups.length === 1;
-  return bySize.filter(row => !group.value || row.group === group.value);
+  get("method-field").hidden = methods.size === 1;
+  get("reset-results").disabled = !hasFacetSelection(resultFacets);
+  return { kind: kind.value, rows: domain.filter(row => resultFacets.size.matches(row.setting)
+    && resultFacets.group.matches(row.group) && resultFacets.methods.matches(row.method)) };
 }
 
 function renderMethodGroup(name, entries, axes, kind) {
@@ -613,9 +717,10 @@ function renderMethodGroup(name, entries, axes, kind) {
   const scores = element("table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
-    "EF1", "SD-EF1", "EFX+", kind === "goods" ? "Полезность" : "Затраты"]) {
+    "EF1", "EFX+", "SD-EF1", "Все три", kind === "goods" ? "Полезность" : "Затраты"]) {
     const cell = element("th", label);
     cell.scope = "col";
+    if (label === "Все три") cell.title = "EF1, EFX+ и SD-EF1";
     header.append(cell);
   }
   scores.createTBody().append(...table(entries, kind));
@@ -638,8 +743,8 @@ function renderPrompts(kind, entries) {
   const methods = new Set(entries.map(entry => entry.method));
   promptExamples = new Map();
   for (const example of activeData.prompts) {
-    if (example.kind !== kind || example.setting !== size.value || !methods.has(example.method)) continue;
-    if (group.value && example.group !== group.value) continue;
+    if (example.kind !== kind || !resultFacets.size.matches(example.setting) || !methods.has(example.method)) continue;
+    if (!resultFacets.group.matches(example.group)) continue;
     if (!promptExamples.has(example.method)) promptExamples.set(example.method, example);
   }
   get("model-prompts").hidden = !promptExamples.size;
@@ -652,18 +757,16 @@ function renderPrompts(kind, entries) {
 function renderInteractive() {
   if (!activeData?.rows) return;
   const { files } = activeRun;
-  const rows = updateFilters();
-  const kind = rows[0].kind;
+  const { rows, kind } = updateFilters();
   visibleKind = kind;
   const count = new Set(rows.map(instanceKey)).size;
   const answers = rows.filter(row => row.source === "model").length;
-  const [agents, items] = size.value.split("×").map(Number);
-  const dimensions = Number.isFinite(agents) && Number.isFinite(items)
-    ? quantity(agents, "участник", "участника", "участников") + " · " +
-      (kind === "goods" ? quantity(items, "вещь", "вещи", "вещей") : quantity(items, "работа", "работы", "работ"))
-    : size.value;
-  get("selection").textContent = "На графиках " + quantity(count, "матрица", "матрицы", "матриц") + " · " + dimensions
-    + (answers ? " · " + quantity(answers, "ответ модели", "ответа модели", "ответов модели") : "");
+  const sizes = [...new Set(rows.map(row => row.setting))].sort(compareNames);
+  get("selection").textContent = count
+    ? kinds[kind] + " · " + quantity(count, "матрица", "матрицы", "матриц") + " · "
+      + (sizes.length === 1 ? sizes[0] : quantity(sizes.length, "размер", "размера", "размеров"))
+      + (answers ? " · " + quantity(answers, "ответ модели", "ответа модели", "ответов модели") : "")
+    : "По выбранным фильтрам дележей нет. Измените выбор или сбросьте фильтры.";
   showRateDescription(kind);
   const axes = get("extended").checked ? extendedAxes : paperAxes;
   const entries = summarize(rows);
@@ -679,13 +782,17 @@ function renderInteractive() {
   for (const [name, methods] of Object.entries(visible)) renderMethodGroup(name, methods, axes, kind);
   const scheme = get("extended").checked ? "extended" : "paper";
   const pdf = scheme + "_radar_" + (kind === "goods" ? 1 : 2) + ".pdf";
-  const fullView = !group.value && new Set(activeData.rows.map(row => row.setting)).size === 1;
+  const fullView = !hasFacetSelection(resultFacets) && new Set(activeData.rows.map(row => row.setting)).size === 1;
   showDownloads(files, [
     ...(fullView ? [[pdf, "График · PDF"]] : []),
     [scoresFile(files), "Результаты · CSV"],
     ["summary.csv", "Группы · CSV"],
     ["radar_summary.csv", "Оси радара · CSV"],
     ["bootstrap.csv", "Интервалы · CSV"],
+    ["report.html", "Сводка с повторами · HTML"],
+    ["answers.jsonl", "Исходные ответы · JSONL"],
+    ["allocations.jsonl", "Распределения · JSONL"],
+    ["explanations.jsonl", "Разборы · JSONL"],
     ...reportFiles,
   ]);
 }
@@ -833,6 +940,7 @@ async function selectRun(run) {
   const id = ++loadId;
   activeRun = run;
   activeData = null;
+  resetFacets(resultFacets);
   get("filters").hidden = true;
   get("interactive").hidden = true;
   get("report").hidden = true;
@@ -856,7 +964,11 @@ async function selectRun(run) {
       csv("no_efx_chores.csv"),
     ]);
     if (id !== loadId) return;
-    const scores = rows?.filter(row => row.setting && row.method && Object.hasOwn(kinds, row.kind));
+    const scores = rows?.filter(row => row.setting && row.method && Object.hasOwn(kinds, row.kind)).map(row => ({
+      ...row,
+      efx_sd_ef1: jointRate(row, ["efx", "sd_ef1"]),
+      all_fair: jointRate(row, ["ef1", "efx", "sd_ef1"]),
+    }));
     if (!scores?.length && !scaling?.length && !noEfx?.length) throw new Error("Empty run");
     activeData = {
       rows: scores?.length ? scores : null,
@@ -931,7 +1043,7 @@ function compareArchiveRuns(a, b) {
 
 function showArchive() {
   const runs = [...localRuns, ...remoteRuns];
-  const { search, scenario, model, size, from, to } = archiveFields;
+  const { search, from, to } = archiveFields;
   const normalize = value => value.toLocaleLowerCase("ru").replace(/[xх×]/g, "×").trim();
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const matching = runs.filter(run => {
@@ -940,9 +1052,7 @@ function showArchive() {
     if (day) fields.push(day.split("-").reverse().join("."));
     const haystack = normalize(fields.join(" "));
     return words.every(word => haystack.includes(word))
-      && (!scenario.value || scenario.value === run.scenario)
-      && (!model.value || model.value === run.model)
-      && (!size.value || size.value === run.size)
+      && Object.entries(archiveFacets).every(([key, facet]) => facet.matches(run[key]))
       && (!from.value || (day && day >= from.value))
       && (!to.value || (day && day <= to.value));
   }).sort(compareArchiveRuns);
@@ -951,7 +1061,7 @@ function showArchive() {
     if (header.dataset.sort === archiveSortKey) header.setAttribute("aria-sort", archiveSortDirection);
     else header.removeAttribute("aria-sort");
   }
-  get("reset-archive").disabled = ![search, scenario, model, size, from, to].some(field => field.value);
+  get("reset-archive").disabled = !hasFacetSelection(archiveFacets) && ![search, from, to].some(field => field.value);
   get("run-count").textContent = runs.length
     ? `Показано ${number.format(matching.length)} из ${number.format(runs.length)}`
     : archiveLoaded ? "" : "Загрузка списка прогонов…";
@@ -969,9 +1079,9 @@ function showRuns(preferred = chosenRun) {
   const runs = [...localRuns, ...remoteRuns];
   archiveLoaded = true;
   archiveFilters.hidden = !runs.length;
-  for (const [key, placeholder] of [["scenario", "Все сценарии"], ["model", "Все модели"], ["size", "Все размеры"]]) {
+  for (const [key, facet] of Object.entries(archiveFacets)) {
     const values = [...new Set(runs.map(run => run[key]).filter(Boolean))].sort(compareNames);
-    fillSelect(archiveFields[key], [["", placeholder], ...values.map(value => [value, value])]);
+    facet.fill(values.map(value => [value, value]));
   }
   const requested = runs.find(run => run.id === linkedRun);
   const run = requested || runs.find(run => run.id === preferred)
@@ -1065,9 +1175,13 @@ exampleToggle.addEventListener("click", () => {
     : "По оценкам Ани, у Бори 4 балла, а у неё 3. Аня завидует Боре.";
 });
 
-for (const control of [group, size, get("reference"), ...kindControls]) {
+for (const control of [get("reference"), ...kindControls]) {
   control.addEventListener("change", renderInteractive);
 }
+get("reset-results").addEventListener("click", () => {
+  resetFacets(resultFacets);
+  renderInteractive();
+});
 get("extended").addEventListener("change", () => {
   for (const name of ["model", "algorithm"]) {
     const details = Array.from(get(name + "-plots").children).find(node => node.className === "radar-details");
@@ -1085,8 +1199,13 @@ rate.addEventListener("change", () => {
 });
 promptChoice.addEventListener("change", showPrompt);
 archiveFilters.addEventListener("submit", event => event.preventDefault());
-archiveFilters.addEventListener("input", showArchive);
-archiveFilters.addEventListener("reset", () => requestAnimationFrame(showArchive));
+archiveFilters.addEventListener("input", event => {
+  if (!event.target.closest(".facet")) showArchive();
+});
+archiveFilters.addEventListener("reset", () => requestAnimationFrame(() => {
+  resetFacets(archiveFacets);
+  showArchive();
+}));
 for (const header of archiveSort) {
   header.querySelector("button").addEventListener("click", () => {
     const key = header.dataset.sort;

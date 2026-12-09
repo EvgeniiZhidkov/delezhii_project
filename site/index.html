@@ -45,9 +45,9 @@
           <label class="field archive-search">Поиск
             <input name="search" type="search" placeholder="3×6, gpt-6.1-sol" autocomplete="off">
           </label>
-          <label class="field">Сценарий <select name="scenario"><option value="">Все сценарии</option></select></label>
-          <label class="field">Модель <select name="model"><option value="">Все модели</option></select></label>
-          <label class="field">Размер <select name="size"><option value="">Все размеры</option></select></label>
+          <div class="field">Сценарий <details class="facet" id="archive-scenario"><summary>Все сценарии</summary><div class="facet-options"></div></details></div>
+          <div class="field">Модель <details class="facet" id="archive-model"><summary>Все модели</summary><div class="facet-options"></div></details></div>
+          <div class="field">Размер <details class="facet" id="archive-size"><summary>Все размеры</summary><div class="facet-options"></div></details></div>
         </div>
         <div class="archive-options">
           <details class="archive-period">
@@ -107,12 +107,16 @@
             <label for="chores">Обязанности</label>
           </div>
         </fieldset>
-        <label class="field" id="size-field">Участники × позиции
-          <select id="size"></select>
-        </label>
-        <label class="field" id="group-field">Как заданы оценки
-          <select id="group"></select>
-        </label>
+        <div class="field" id="size-field">Участники × позиции
+          <details class="facet" id="size"><summary>Все размеры</summary><div class="facet-options"></div></details>
+        </div>
+        <div class="field" id="group-field">Как заданы оценки
+          <details class="facet" id="group"><summary>Все типы оценок</summary><div class="facet-options"></div></details>
+        </div>
+        <div class="field" id="method-field">Модели и алгоритмы
+          <details class="facet" id="methods"><summary>Все методы</summary><div class="facet-options"></div></details>
+        </div>
+        <button type="button" id="reset-results">Сбросить фильтры</button>
       </div>
       <p class="selection" id="selection" role="status"></p>
       <button type="button" id="retry-run" hidden>Повторить загрузку</button>
@@ -126,6 +130,8 @@
                   <option value="ef1">До одного удаления (EF1)</option>
                   <option value="sd_ef1">По порядку предпочтений (SD-EF1)</option>
                   <option value="efx">Любое удаление (EFX+)</option>
+                  <option value="efx_sd_ef1">EFX+ и SD-EF1 вместе</option>
+                  <option value="all_fair">EF1, EFX+ и SD-EF1 вместе</option>
                   <option value="po">Парето-оптимальность (PO)</option>
                 </select>
               </label>

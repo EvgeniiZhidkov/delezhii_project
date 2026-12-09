@@ -1,0 +1,106 @@
+{
+  "kind": "combined_results",
+  "config": {
+    "settings": [
+      {
+        "n_agents": 3,
+        "n_items": 6
+      },
+      {
+        "n_agents": 3,
+        "n_items": 15
+      },
+      {
+        "n_agents": 3,
+        "n_items": 30
+      },
+      {
+        "n_agents": 5,
+        "n_items": 6
+      },
+      {
+        "n_agents": 5,
+        "n_items": 15
+      },
+      {
+        "n_agents": 5,
+        "n_items": 30
+      },
+      {
+        "n_agents": 5,
+        "n_items": 50
+      },
+      {
+        "n_agents": 10,
+        "n_items": 15
+      },
+      {
+        "n_agents": 10,
+        "n_items": 30
+      },
+      {
+        "n_agents": 10,
+        "n_items": 50
+      }
+    ],
+    "n_base": 5,
+    "seed": 20261109,
+    "paper_lambda": 20,
+    "ratios": [
+      2,
+      5,
+      10
+    ],
+    "groups": [
+      "paper",
+      "uniform",
+      "no_ef"
+    ],
+    "repeats": 1,
+    "row_total": 100.0,
+    "atol": 1e-09,
+    "reference": {
+      "max_allocations": 10000,
+      "chunk_size": 2048
+    },
+    "models": [
+      {
+        "label": "DeepSeek Flash",
+        "model": "deepseek-flash",
+        "reasoning_effort": "high",
+        "timeout": 180.0,
+        "backend": "api",
+        "max_tokens": null
+      }
+    ],
+    "output_dir": "runs",
+    "prompt_variants": [
+      "free_check"
+    ],
+    "jobs": 80,
+    "explain_deviations": true,
+    "explanation_limit": 3,
+    "kinds": [
+      "chores"
+    ]
+  },
+  "source_run": "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_free-check_20261209T103555_04093b45",
+  "retry_run": "runs/e1_chores-retest-length_43matrices_deepseek-flash_high-131072_20261209T105032Z_b21e7e44",
+  "source_journal_sha256": "e562916a6b811e6b606268a166e931b295c7ecf7f941445d68d6390ea11a1e9e",
+  "retry_results_sha256": "ac323be34fec0248cf2dd07ff62f8e222472edbf05464784346880f7d910f33b",
+  "selection": "first completed distribution, with one retry for each first response stopped at the token limit",
+  "initial_output_token_limit": 65536,
+  "retry_output_token_limit": 131072,
+  "matrices": 150,
+  "retried": 43,
+  "initial_valid": 107,
+  "initial_ef1": 97,
+  "final_valid": 150,
+  "final_ef1": 139,
+  "round_robin_ef1": 150,
+  "evidence": {
+    "answers": "answers.jsonl",
+    "allocations": "allocations.jsonl",
+    "explanations": "explanations.jsonl"
+  }
+}

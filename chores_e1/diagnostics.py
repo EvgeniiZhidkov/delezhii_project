@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 from tempfile import mkdtemp
 
-from .backends import CodexBackend
+from .backends import ConfiguredBackend
 from .config import ModelConfig, positive_int
 from .prompts import CHECKED_PROMPT_VARIANT, read_json
 
@@ -50,20 +50,12 @@ def _cases(result, trial):
             row = scores.get(tuple(record[key] for key in CASE_FIELDS))
             if row is None:
                 continue
+            response = record["backend"].get("raw")
+            if trial is None and (not isinstance(response, str) or not response.strip()):
+                continue
             reason = _reason(row, result.config.atol)
             if reason or trial is not None:
                 yield position, record, row, reason
-
-
-def _question(reason):
-    check = f"Независимая проверка показала следующее. {reason}\n" if reason else ""
-    return (
-        check
-        + "Объясни распределение из своего предыдущего сообщения. Назови критерий, которым "
-        "руководствовался, и покажи проверяемый расчёт для конкретных участников или позиций, "
-        "которые повлияли на выбор. Если заметил ошибку или не можешь восстановить причину "
-        "выбора, скажи об этом прямо. Ответь кратким текстом."
-    )
 
 
 def _finite(value):
@@ -83,6 +75,7 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
             raise ValueError(f"Для шага {trial} нет оценённого ответа модели")
         return None
 
+    question = "Почему ты выбрал именно такое распределение?"
     root = result.directory / "explanations"
     root.mkdir(exist_ok=True)
     folder = Path(mkdtemp(prefix="review-", dir=root))
@@ -91,14 +84,13 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
         for position, record, row, reason in cases:
             original = result.directory / "calls" / f"{position:06d}"
             output = folder / "calls" / original.name
-            question = _question(reason)
             explanation = session_id = usage = seconds = error = None
             try:
                 if backend is None:
-                    backend = CodexBackend()
+                    backend = ConfiguredBackend()
                 followup = getattr(backend, "explain", None)
                 if followup is None:
-                    raise RuntimeError("Этот backend не поддерживает ветки сессий")
+                    raise RuntimeError("Этот способ вызова модели не поддерживает разбор ответов")
                 model = ModelConfig(**record["model_config"])
                 resolved = record["backend"].get("resolved_models") or []
                 if model.model is None and len(resolved) == 1:

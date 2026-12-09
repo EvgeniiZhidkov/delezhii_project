@@ -117,25 +117,43 @@ class DataAndParserTests(unittest.TestCase):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_chores_only_sends_one_model_request_per_matrix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config = ExperimentConfig(settings=(Setting(2, 2),), n_base=2, groups=("uniform",),
+                                      kinds=("chores",), models=(ModelConfig(),), output_dir=temporary)
+            prompts = []
+
+            def backend(prompt, _model, _call_dir):
+                prompts.append(prompt)
+                return BackendReply(raw='{"status":"allocation","bundles":{"A1":["G1"],"A2":["G2"]}}')
+
+            result = run_experiment(config, backend=backend)
+            self.assertEqual(len(prompts), 2)
+            self.assertTrue(all(prompt.startswith("Распредели неделимые обязанности.") for prompt in prompts))
+            self.assertEqual(set(result.rows["kind"]), {"chores"})
+            replay = analyze_file(result.directory)
+            self.assertEqual(replay.config.kinds, ("chores",))
+            pd.testing.assert_frame_equal(result.rows, replay.rows)
+
     def test_parallel_model_calls_keep_sequential_replay_order(self):
         with tempfile.TemporaryDirectory() as temporary:
             config = ExperimentConfig(settings=(Setting(2, 2),), n_base=2, groups=("uniform",),
                                       models=(ModelConfig(),), jobs=2, output_dir=temporary)
             response = BackendReply(raw='{"status":"allocation","bundles":{"A1":["G1"],"A2":["G2"]}}')
-            second_ready = Event()
+            later_ready = Event()
             finished = []
 
             def backend(_prompt, _model, call_dir):
                 position = int(call_dir.name)
                 if position == 5:
-                    self.assertTrue(second_ready.wait(5), "The next request must run concurrently")
+                    self.assertTrue(later_ready.wait(5), "A free worker must start the next request")
                 finished.append(position)
-                if position == 9:
-                    second_ready.set()
+                if position == 14:
+                    later_ready.set()
                 return response
 
             result = run_experiment(config, backend=backend)
-            self.assertEqual(finished[:2], [9, 5])
+            self.assertEqual(finished[:2], [9, 14])
             sequential = run_experiment(replace(config, jobs=1), backend=lambda *_: response)
             replay = analyze_file(result.directory)
             self.assertEqual(replay.config.jobs, 2)
@@ -188,10 +206,14 @@ class ReplayTests(unittest.TestCase):
             records = [json.loads(line) for line in path.read_text().splitlines()]
             records[0].update(schema=3, prompt_version="e1-paired-v1")
             records[0]["config"].pop("prompt_variants")
+            records[0]["config"]["models"][0].pop("backend")
+            records[0]["config"]["models"][0].pop("max_tokens")
             for record in records:
                 if record.get("source") == "model":
                     record["key"].pop()
                     record.pop("prompt_variant")
+                    record["model_config"].pop("backend")
+                    record["model_config"].pop("max_tokens")
                     self.assertEqual(record["prompt"], make_prompt(record["weights"], record["kind"]))
             path.write_text("\n".join(json.dumps(record) for record in records) + "\n")
             pd.testing.assert_frame_equal(result.rows, analyze_file(path).rows)

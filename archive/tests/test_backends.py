@@ -1,4 +1,5 @@
-"""Exercise subprocess handling with a fake CLI; never contact a model."""
+"""Exercise the CLI and API transports with local fixtures."""
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -7,8 +8,9 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
-from chores_e1.backends import CodexBackend
+from chores_e1.backends import CodexBackend, DEEPSEEK_API_KEY_ENV, DeepSeekBackend, _deepseek_api_key
 from chores_e1.config import ExperimentConfig, ModelConfig, Setting
 from chores_e1.diagnostics import explain_allocations
 from chores_e1.experiment import analyze_file, run_experiment
@@ -119,10 +121,9 @@ prompt = sys.stdin.read()
 if 'fork' in sys.argv:
     assert sys.argv[-2:] == ['original-' + position, '-']
     assert (sessions / 'rollout.jsonl').read_text() == 'history ' + position
+    assert prompt == 'Почему ты выбрал именно такое распределение?'
     if position == '000009':
         sys.exit(12)
-    assert 'Нарушен формат ответа' in prompt
-    assert 'Объясни распределение из своего предыдущего сообщения' in prompt
     thread = 'branch-' + position
     answer.write_text('Я назначил позицию дважды.', encoding='utf-8')
 else:
@@ -130,12 +131,16 @@ else:
     sessions.mkdir()
     (sessions / 'rollout.jsonl').write_text('history ' + position)
     thread = 'original-' + position
-    answer.write_text('invalid JSON')
+    if position == '000009':
+        answer.write_text(json.dumps({'status': 'allocation', 'bundles': {'A1': ['G1', 'G2'], 'A2': []}}))
+    else:
+        answer.write_text('invalid JSON')
 print(json.dumps({'type':'thread.started','thread_id':thread}))
 print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_tokens':2}}))
 ''')
             config = ExperimentConfig(settings=(Setting(2, 2),), n_base=1, groups=("uniform",),
-                                      models=(ModelConfig(),), explanation_limit=1, explain_deviations=True,
+                                      models=(ModelConfig(),), prompt_variants=("free",),
+                                      explanation_limit=1, explain_deviations=True,
                                       output_dir=str(root / "runs"))
             with patch.dict(os.environ, {"CODEX_HOME": str(root)}):
                 backend = CodexBackend(str(executable))
@@ -144,8 +149,10 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_toke
                 first, = map(json.loads, result.deviation_report.read_text().splitlines())
                 self.assertEqual(first["session_id"], "branch-000005")
                 self.assertEqual(first["messages"][1]["content"], "invalid JSON")
+                self.assertEqual(first["messages"][2]["content"], "Почему ты выбрал именно такое распределение?")
                 self.assertEqual(first["messages"][3]["content"], "Я назначил позицию дважды.")
                 self.assertFalse(first["checks"]["valid"])
+                self.assertIn("Нарушен формат ответа", first["reason"])
                 original = result.directory / "calls" / "000005" / "sessions" / "rollout.jsonl"
                 self.assertEqual(original.read_text(), "history 000005")
                 journal = result.directory / "journal.jsonl"
@@ -156,10 +163,89 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_toke
                 self.assertNotEqual(failed, result.deviation_report)
                 failure, = map(json.loads, failed.read_text().splitlines())
                 self.assertIn("кодом 12", failure["error"])
+                self.assertTrue(failure["checks"]["valid"])
+                self.assertFalse(failure["checks"]["ef1"])
+                self.assertIn("Проверка EF1 не пройдена", failure["reason"])
                 self.assertEqual(len(failure["messages"]), 3)
                 self.assertTrue(replayed.complete)
                 self.assertTrue(replayed.rows.equals(result.rows))
                 self.assertEqual(before, (journal.read_bytes(), scored.read_bytes()))
+
+
+class DeepSeekTests(unittest.TestCase):
+    def test_api_run_and_followup_reconstruct_the_original_messages(self):
+        requests = []
+        allocation = '{"status":"allocation","bundles":{"A1":["G1","G2"],"A2":[]}}'
+
+        def complete(request, *, timeout):
+            self.assertEqual(request.full_url, "https://api.deepseek.com/chat/completions")
+            self.assertEqual(request.get_header("Authorization"), "Bearer fixture-key")
+            self.assertEqual(timeout, 180)
+            payload = json.loads(request.data)
+            self.assertEqual(set(payload), {"model", "messages", "max_tokens"})
+            self.assertEqual(payload["model"], "deepseek-flash")
+            self.assertEqual(payload["max_tokens"], 131_072)
+            messages = payload["messages"]
+            requests.append(messages)
+            content = allocation if len(messages) == 1 else "Мой выбор объясняется оценками."
+            finish_reason = "stop"
+            if len(messages) == 1 and messages[0]["content"].startswith("Распредели неделимые блага."):
+                content, finish_reason = "", "length"
+            return BytesIO(json.dumps({
+                "id": "test-response", "model": "deepseek-flash", "usage": {"prompt_tokens": 10},
+                "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
+            }).encode())
+
+        model = ModelConfig(label="DeepSeek Flash", model="deepseek-flash", backend="api", max_tokens=131_072)
+        with tempfile.TemporaryDirectory() as output, patch.dict(os.environ, {DEEPSEEK_API_KEY_ENV: "fixture-key"}):
+            config = ExperimentConfig(settings=(Setting(2, 2),), n_base=1, groups=("uniform",),
+                                      models=(model,), prompt_variants=("free",), output_dir=output,
+                                      jobs=2, explain_deviations=True, explanation_limit=1)
+            with patch("chores_e1.backends.build_opener") as opener:
+                opener.return_value.open.side_effect = complete
+                result = run_experiment(config)
+                replayed = analyze_file(result.directory)
+                report = explain_allocations(replayed, trial=9)
+            self.assertTrue(replayed.complete)
+            self.assertTrue(replayed.rows.equals(result.rows))
+            self.assertEqual([len(messages) for messages in requests], [1, 1, 3, 3])
+            for path, messages in zip((result.deviation_report, report), requests[2:]):
+                entry, = map(json.loads, path.read_text().splitlines())
+                self.assertEqual(entry["trial"], 9)
+                original_call = result.directory / "calls" / f"{entry['trial']:06d}"
+                self.assertEqual(messages, [
+                    {"role": "user", "content": (original_call / "prompt.txt").read_text()},
+                    {"role": "assistant", "content": allocation},
+                    {"role": "user", "content": "Почему ты выбрал именно такое распределение?"},
+                ])
+                self.assertIn("Проверка EF1 не пройдена", entry["reason"])
+                self.assertEqual(entry["messages"][:3], messages)
+                metadata = (original_call / "metadata.json").read_text()
+                self.assertIn('"prompt_tokens": 10', metadata)
+                self.assertNotIn("fixture-key", metadata)
+
+    def test_key_uses_environment_then_project_files(self):
+        with tempfile.TemporaryDirectory() as output, patch.dict(os.environ, {}, clear=True):
+            local = Path(output) / "e1.env"
+            sibling = Path(output) / "e4.env"
+            sibling.write_text(f'export {DEEPSEEK_API_KEY_ENV}="fixture-e4" # comment\n')
+            with patch("chores_e1.backends.DEEPSEEK_ENV_FILES", (local, sibling)):
+                self.assertEqual(_deepseek_api_key(), "fixture-e4")
+                local.write_text(f"{DEEPSEEK_API_KEY_ENV}=fixture-local\n")
+                self.assertEqual(_deepseek_api_key(), "fixture-local")
+                with patch.dict(os.environ, {DEEPSEEK_API_KEY_ENV: "fixture-process"}):
+                    self.assertEqual(_deepseek_api_key(), "fixture-process")
+
+    def test_http_error_is_logged_without_the_response_body(self):
+        model = ModelConfig(model="deepseek-flash", backend="api")
+        with tempfile.TemporaryDirectory() as output, patch.dict(os.environ, {DEEPSEEK_API_KEY_ENV: "fixture-key"}):
+            with patch("chores_e1.backends.build_opener") as opener:
+                opener.return_value.open.side_effect = HTTPError(
+                    "https://api.deepseek.com/chat/completions", 401, "Unauthorized", {}, BytesIO(b"fixture-key"))
+                call = Path(output) / "000001"
+                reply = DeepSeekBackend()("prompt", model, call)
+            self.assertEqual(reply.error, "DeepSeek API вернул HTTP 401")
+            self.assertNotIn("fixture-key", (call / "metadata.json").read_text())
 
 
 if __name__ == "__main__":

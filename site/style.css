@@ -80,6 +80,16 @@ h2, h3 { line-height: 1.2; font-size: 1.08rem; font-weight: 700; }
 .archive-filters { margin-top: 16px; }
 .archive-fields { display: grid; grid-template-columns: minmax(12rem, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 12px; }
 .archive-filters :is(input, select) { font-weight: 500; }
+.facet { position: relative; min-width: 0; border: 0; padding: 0; }
+.facet > summary { min-height: 41px; padding: 8px 10px; border: 1px solid #bdcec0; border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.facet > summary:hover, .facet[open] > summary { border-color: var(--accent); }
+.facet-options { position: absolute; z-index: 4; inset-inline-start: 0; inset-block-start: calc(100% + 4px); width: max-content; min-width: 100%; max-width: min(19rem, calc(100vw - 32px)); max-height: 16rem; overflow: auto; padding: 4px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; }
+.facet-options label { display: flex; align-items: flex-start; gap: 8px; padding: 7px; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; }
+.facet-options label:is(:hover, :focus-within) { background: var(--surface); }
+.facet-options input { flex: 0 0 16px; }
+.archive-filters .facet-options input { width: 16px; min-height: 16px; padding: 0; }
+.facet-options label:first-child { border-bottom: 1px solid var(--border); font-weight: 650; }
+.archive-fields > :last-child .facet-options { inset-inline: auto 0; }
 .archive-options { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .84rem; }
 .archive-options > button { border-color: transparent; background: transparent; color: var(--accent); min-height: 34px; }
 .archive-options > button:disabled { cursor: default; color: var(--muted); }
@@ -124,6 +134,9 @@ h2, h3 { line-height: 1.2; font-size: 1.08rem; font-weight: 700; }
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
 .controls { background: #e8eee4; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
 .controls .field { flex: 1 1 135px; }
+#reset-results { font-size: .82rem; }
+#reset-results:disabled { cursor: default; }
+.controls #method-field .facet-options { inset-inline: auto 0; }
 .field, .controls legend { font-size: .82rem; font-weight: 650; color: #344f40; }
 .field { display: grid; gap: 5px; min-width: 0; }
 select, button, .archive-filters input { min-height: 41px; border: 1px solid #bdcec0; border-radius: 6px; padding: 0 10px; color: var(--ink); background: var(--card); }
@@ -259,6 +272,7 @@ details summary { font-weight: 650; cursor: pointer; }
   .introduction h1 { font-size: 2.25rem; }
   .introduction p { font-size: .92rem; }
   .archive-fields { gap: 8px 10px; }
+  .facet-options { position: static; width: 100%; min-width: 0; max-width: none; margin-top: 4px; }
   .archive-scroll.table-scroll { max-height: 18rem; }
   .archive-table :is(th, td) { padding-inline: 10px; }
   .archive-table tbody th:first-child { width: 8.5rem; }
