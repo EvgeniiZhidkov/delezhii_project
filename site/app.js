@@ -16,6 +16,10 @@ const extendedAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef
   "po_alpha", "sw_ratio", "nw_ratio", "mms_alpha"];
 const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 2 });
+const moscowClock = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
 const rateLabel = value => value === null ? "н/д" : percent.format(value);
 const get = id => document.getElementById(id);
 const archiveFilters = get("archive-filters");
@@ -453,7 +457,19 @@ function archiveMetadata(id, files) {
   };
 }
 
-function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
+function localArchiveTime(time) {
+  const timestamp = Date.parse(time);
+  if (!Number.isFinite(timestamp)) return null;
+  const parts = Object.fromEntries(moscowClock.formatToParts(timestamp).map(({ type, value }) => [type, value]));
+  return {
+    timestamp,
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    date: `${parts.day}.${parts.month}.${parts.year}`,
+    clock: `${parts.hour}:${parts.minute}:${parts.second}`,
+  };
+}
+
+async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
   const folders = new Map();
   for (const blob of blobs) {
     const { path, sha } = blob;
@@ -467,7 +483,7 @@ function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     folder.files[filename] = blob;
     folder.versions.push(sha ? path + ":" + sha : path);
   }
-  return [...folders.values()].filter(({ files }) =>
+  const runs = [...folders.values()].filter(({ files }) =>
     files[scoresFile(files)] || files["scaling_summary.csv"] || files["no_efx_chores.csv"])
     .map(({ files, versions, ...folder }) => ({
       ...folder,
@@ -477,6 +493,14 @@ function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     }))
     .sort((a, b) => Number(Boolean(b.files[scoresFile(b.files)])) - Number(Boolean(a.files[scoresFile(a.files)]))
       || compareNames(a.label, b.label));
+  await Promise.all(runs.map(async run => {
+    if (!run.time) {
+      const manifest = await optionalJson(run.files["manifest.json"], { signal: AbortSignal.timeout(3000) });
+      run.time = manifest?.started_at_utc || "";
+    }
+    run.localTime = localArchiveTime(run.time);
+  }));
+  return runs;
 }
 
 async function request(url, options) {
@@ -510,8 +534,8 @@ async function fetchCsv(url) {
   return parseCsv(await (await request(url)).text());
 }
 
-function optionalJson(url) {
-  return url ? request(url).then(response => response.json()).catch(() => null) : null;
+function optionalJson(url, options) {
+  return url ? request(url, options).then(response => response.json()).catch(() => null) : null;
 }
 
 function numeric(value) {
@@ -634,6 +658,7 @@ function fillSelect(control, options, preferred = control.value) {
 
 let remoteRuns = [];
 let localRuns = [];
+let localLoad = 0;
 let linkedRun = new URLSearchParams(location.search).get("run");
 let chosenRun;
 let archiveLoaded = false;
@@ -1007,12 +1032,11 @@ function archiveRow(run) {
   scenario.append(link);
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
-  const time = element("td", run.time ? undefined : "—");
-  if (run.time) {
-    const [year, month, day] = run.time.slice(0, 10).split("-");
-    const date = element("time", `${day}.${month}.${year} `);
+  const time = element("td", run.localTime ? undefined : "—");
+  if (run.localTime) {
+    const date = element("time", run.localTime.date + " ");
     date.dateTime = run.time;
-    date.append(element("span", run.time.slice(11, 19), "run-clock"));
+    date.append(element("span", run.localTime.clock, "run-clock"));
     time.append(date);
   }
 
@@ -1033,10 +1057,11 @@ function archiveRow(run) {
 }
 
 function compareArchiveRuns(a, b) {
-  const first = a[archiveSortKey];
-  const second = b[archiveSortKey];
+  const byTime = archiveSortKey === "time";
+  const first = byTime ? a.localTime?.timestamp ?? null : a[archiveSortKey];
+  const second = byTime ? b.localTime?.timestamp ?? null : b[archiveSortKey];
   const missing = Number(first === null || first === "") - Number(second === null || second === "");
-  const order = archiveSortKey === "matrices" ? first - second : compareNames(first, second);
+  const order = byTime || archiveSortKey === "matrices" ? first - second : compareNames(first, second);
   return missing || order * (archiveSortDirection === "ascending" ? 1 : -1)
     || compareNames(b.time, a.time) || compareNames(a.id, b.id);
 }
@@ -1047,9 +1072,9 @@ function showArchive() {
   const normalize = value => value.toLocaleLowerCase("ru").replace(/[xх×]/g, "×").trim();
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const matching = runs.filter(run => {
-    const day = run.time.slice(0, 10);
+    const day = run.localTime?.day || "";
     const fields = [run.id, run.label, run.scenario, run.model, run.size, run.matrices, day];
-    if (day) fields.push(day.split("-").reverse().join("."));
+    if (day) fields.push(run.localTime.date, run.localTime.clock);
     const haystack = normalize(fields.join(" "));
     return words.every(word => haystack.includes(word))
       && Object.entries(archiveFacets).every(([key, facet]) => facet.matches(run[key]))
@@ -1098,17 +1123,22 @@ function showRuns(preferred = chosenRun) {
   }
 }
 
-function openLocalRuns() {
+async function openLocalRuns() {
+  const id = ++localLoad;
   const blobs = [...folderInput.files].filter(file => fileTypes.test(file.name)).map(file => {
     const relative = file.webkitRelativePath;
     return { path: relative.startsWith("runs/") ? relative : "runs/" + relative, file };
   });
   folderInput.value = "";
-  const list = catalog(blobs, ({ file }) => URL.createObjectURL(file)).map(run => ({
+  const list = (await catalog(blobs, ({ file }) => URL.createObjectURL(file))).map(run => ({
     ...run,
     id: "local:" + run.id,
     version: Object.values(run.files)[0],
   }));
+  if (id !== localLoad) {
+    for (const run of list) Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
+    return;
+  }
   folderStatus.hidden = false;
   if (!list.length) {
     folderStatus.textContent = "В папке нет CSV с результатами. Выберите папку прогона или папку runs.";
@@ -1141,7 +1171,7 @@ async function syncRuns(announce = false) {
       if (tree.truncated) throw new Error("Incomplete run list");
       revision = sha;
       const origin = "https://raw.githubusercontent.com/" + repository + "/" + sha + "/";
-      remoteRuns = catalog(tree.tree.filter(entry => entry.type === "blob"), ({ path }) => origin + encodePath(path));
+      remoteRuns = await catalog(tree.tree.filter(entry => entry.type === "blob"), ({ path }) => origin + encodePath(path));
       showRuns();
     }
     syncStatus.textContent = "Список обновлён.";
@@ -1242,9 +1272,11 @@ folderInput.addEventListener("change", openLocalRuns);
 
 request(catalogueFile)
   .then(response => response.json())
-  .then(({ files }) => {
+  .then(async ({ files }) => {
     if (revision) return;
-    remoteRuns = catalog(files.map(path => ({ path })));
+    const list = await catalog(files.map(path => ({ path })));
+    if (revision) return;
+    remoteRuns = list;
     showRuns();
   })
   .catch(() => {
