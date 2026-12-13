@@ -161,6 +161,8 @@
       <p class="section-lead">У DeepSeek по 50 матриц на каждую группу. В <code>paper</code> используем метод статьи при λ = 20, в <code>uniform</code> независимо выбираем целые оценки от 1 до 10, а в <code>no_ef</code> строим задачи, где полностью исключить зависть невозможно. Повторные запросы по 43 матрицам входят в те же 150 задач.</p>
       <p class="section-lead">В двух других прогонах добавляем группы с оценками 1 или 2 и 1 или 10. В каждой из пяти групп у gpt-6.1-sol по 10 матриц, у алгоритмов по 200. Наборы разных прогонов пересекаются.</p>
       <div class="worked-links">
+        <a href="runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209/allocations.jsonl" download="DeepSeek Flash-allocations.jsonl">Матрицы и дележи DeepSeek Flash · JSONL</a>
+        <a href="runs/e1_10sizes-3x6-to-10x50_50matrices_gpt-6.1-sol_free-check_20261129T182416_3e3c680c/allocations.jsonl" download="gpt-6.1-sol-allocations.jsonl">Матрицы и дележи gpt-6.1-sol · JSONL</a>
         <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/chores_e1/data.py">Код генерации ↗</a>
         <a href="./#compare">Все прогоны →</a>
       </div>
