@@ -49,3 +49,19 @@ function algorithmButton(method, kind, { icon = false } = {}) {
   });
   return button;
 }
+
+// Keep section links in sync with scrolling and direct links on either page.
+const sectionLinks = [...document.querySelectorAll('.nav-links a[href^="#"]')];
+const sections = sectionLinks.map(link => get(link.hash.slice(1)));
+function markSection() {
+  const top = document.querySelector(".site-header").offsetHeight + 48;
+  const end = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  const index = end ? sections.length - 1
+    : Math.max(0, sections.findLastIndex(section => section.getBoundingClientRect().top <= top));
+  if (sectionLinks[index].getAttribute("aria-current") === "location") return;
+  for (const link of sectionLinks) link.removeAttribute("aria-current");
+  sectionLinks[index].setAttribute("aria-current", "location");
+}
+window.addEventListener("scroll", markSection, { passive: true });
+window.addEventListener("resize", markSection);
+window.addEventListener("load", markSection);

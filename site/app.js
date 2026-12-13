@@ -367,15 +367,14 @@ function runTitle(id) {
   if (folder === "scaling_no_ef") return "Сводка по размерам · матрицы без EF";
   const match = runNamePattern.exec(folder);
   if (!match) return folder.replaceAll("_", " · ");
-  const [, shape, count, tags, , month, day, , , , key] = match;
+  const [, shape, count, tags] = match;
   const sizes = /^(\d+)sizes-/.exec(shape);
   const size = sizes ? quantity(Number(sizes[1]), "размер", "размера", "размеров") : shape.replace("x", "×");
   const descriptors = tags.split("_");
   const mode = descriptors.includes("algorithms") ? "Алгоритмы"
     : descriptors.find(tag => /^(gpt|claude|gemini|deepseek)-/i.test(tag)) || "Модель";
   const special = descriptors.includes("no-efx") ? " · без EFX" : descriptors.includes("no-ef") ? " · без EF" : "";
-  return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special,
-    day + "." + month + " · " + key.slice(0, 4)].join(" · ");
+  return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special].join(" · ");
 }
 
 function archiveMetadata(id, files) {
@@ -453,6 +452,7 @@ async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
       run.time = manifest?.started_at_utc || "";
     }
     run.localTime = localArchiveTime(run.time);
+    if (run.localTime) run.label += " · " + run.localTime.date + " " + run.localTime.clock + " МСК";
   }));
   return runs;
 }
@@ -536,6 +536,11 @@ function scalingCounts(rows) {
   ]));
 }
 
+new ResizeObserver(([entry]) => {
+  const box = entry.target;
+  get("matrix-hint").hidden = box.scrollWidth <= box.clientWidth;
+}).observe(get("matrix-counts").parentElement);
+
 function showMatrixCounts(rows, scaling, noEfx) {
   const table = get("matrix-counts");
   table.replaceChildren();
@@ -544,7 +549,7 @@ function showMatrixCounts(rows, scaling, noEfx) {
   const summaryOnly = inputs === scaling;
   const groups = [...new Set(inputs.map(row => row.group).filter(Boolean))].sort(compareNames);
   const header = table.createTHead().insertRow();
-  for (const title of ["Сценарий", "n × m", ...groups, "Всего"]) {
+  for (const title of ["Сценарий", "n × m", "Всего", ...groups]) {
     const th = element("th", title);
     th.scope = "col";
     th.title = groupLabels[title] || title;
@@ -558,13 +563,13 @@ function showMatrixCounts(rows, scaling, noEfx) {
     label.scope = "row";
     row.append(label, element("td", size));
     const unique = scores => new Set(scores.map(instanceKey)).size;
-    for (const group of groups) {
-      row.append(element("td", number.format(unique(subset.filter(r => r.group === group)))));
-    }
     const count = summaryOnly
       ? [...scalingCounts(subset).values()].reduce((a, b) => a + b, 0)
       : unique(subset);
     row.append(element("td", number.format(count)));
+    for (const group of groups) {
+      row.append(element("td", number.format(unique(subset.filter(r => r.group === group)))));
+    }
   }
   for (const kind of Object.keys(kinds)) {
     const domain = inputs.filter(row => row.kind === kind);
@@ -574,8 +579,18 @@ function showMatrixCounts(rows, scaling, noEfx) {
     if (sizes.size > 1) addCounts(footer, kind, "Все размеры", domain);
   }
   get("matrix-note").textContent = summaryOnly
-    ? "В сводке сохранено число матриц на каждый размер без разбивки по генераторам."
-    : "Показан весь прогон до применения фильтров. В каждом сценарии считаем матрицу один раз по размеру, группе и номеру. Разные методы, инструкции и повторы не увеличивают число матриц.";
+    ? "В сводке указано только число матриц каждого размера."
+    : "Здесь показан весь прогон. Для благ и обязанностей каждую матрицу учитываем один раз независимо от числа методов и повторов.";
+  const legend = get("matrix-groups");
+  legend.replaceChildren();
+  for (const group of groups) {
+    const label = groupLabels[group];
+    if (!label || group.startsWith("r=")) continue;
+    const entry = element("span");
+    entry.append(element("code", group), " — " + label.split(" (")[0].toLowerCase());
+    legend.append(entry);
+  }
+  legend.hidden = !legend.childElementCount;
   get("matrix-details").hidden = false;
 }
 
@@ -1113,10 +1128,10 @@ function showRuns(preferred = chosenRun) {
     facet.fill(values.map(value => [value, value]));
   }
   const requested = runs.find(run => run.id === linkedRun);
-  const run = requested || runs.find(run => run.id === preferred)
+  const run = linkedRun ? requested : runs.find(run => run.id === preferred)
     || runs.find(run => run.id === pilotRun) || runs[0];
   if (requested) linkedRun = null;
-  get("link-status").hidden = !linkedRun || !revision;
+  get("link-status").hidden = !linkedRun;
   chosenRun = run?.id;
   showArchive();
   scalingExplorer.setRuns([...remoteRuns, ...localRuns]);

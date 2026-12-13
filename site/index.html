@@ -37,7 +37,7 @@
           <input type="file" id="local-folder" webkitdirectory hidden>
         </div>
       </div>
-      <p class="section-lead">Выберите прогон, чтобы сравнить дележи модели и алгоритмов на одних и тех же матрицах. <a href="examples.html#inputs">Как составлены выборки</a></p>
+      <p class="section-lead">Нажмите на название сценария, чтобы открыть результаты. <a href="examples.html#inputs">Состав выборок</a></p>
       <form class="archive-filters" id="archive-filters" aria-label="Фильтры прогонов" hidden>
         <div class="archive-fields">
           <label class="field archive-search">Поиск
@@ -59,7 +59,7 @@
         </div>
       </form>
       <p class="archive-status" id="run-count" role="status">Загрузка списка прогонов…</p>
-      <p class="archive-status" id="link-status" role="status" hidden>Не удалось найти прогон по этой ссылке.</p>
+      <p class="archive-status" id="link-status" role="status" hidden>Прогон по ссылке не найден. Обновите список или выберите другой сценарий.</p>
       <p class="archive-status" id="sync-status" role="status" hidden></p>
       <p class="archive-status" id="folder-status" role="status" hidden></p>
       <p class="archive-scroll-hint" id="archive-scroll-hint" hidden>Прокрутите таблицу вправо, чтобы увидеть остальные столбцы.</p>
@@ -96,11 +96,13 @@
         <div id="run-prompts"><dt>Вариантов инструкции</dt><dd id="run-variants"></dd></div>
       </dl>
       <details class="study-more" id="matrix-details" hidden>
-        <summary>Состав выборки по размерам и типам оценок</summary>
+        <summary>Матрицы по размерам и типам оценок</summary>
         <p id="matrix-note"></p>
+        <p id="matrix-hint" hidden>Прокрутите таблицу вправо, чтобы увидеть все группы.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Состав выборки">
           <table id="matrix-counts"></table>
         </div>
+        <p id="matrix-groups"></p>
       </details>
       <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
         <fieldset class="mode">

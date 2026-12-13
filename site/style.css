@@ -305,3 +305,37 @@ details summary { font-weight: 650; cursor: pointer; }
 .study-more { margin-top: 18px; padding-block: 12px; border-block: 1px solid var(--border); }
 .study-more summary { cursor: pointer; font-weight: 650; color: var(--accent); }
 .study-more p { max-width: 80ch; }
+
+.worked-result .utility { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: .9rem; }
+.utility strong { font-size: 1.1rem; text-wrap: nowrap; }
+.worked-result h3 { line-height: 28px; }
+.worked-bundles > div, .example-bundle { border-radius: 0; border: 0; border-top: 1px solid var(--border); background: transparent; padding-inline: 0; }
+.example-verdict { min-height: 4.1em; }
+.study > p { max-width: 76ch; }
+.study table { margin-block: 16px; font-size: .92rem; }
+.study th, .study td { white-space: normal; }
+.study .series-table :is(td, th):nth-child(2):not(:last-child) { text-align: left; }
+.series-table td span { display: block; color: var(--muted); margin-top: 4px; }
+.series-table td:last-child, .sample-table td { white-space: nowrap; }
+.study tfoot { background: var(--surface); }
+.study-more + .study-more { margin-top: 0; border-top: none; }
+.study-more + .controls { margin-top: 16px; }
+#matrix-counts tr > :nth-child(3) { font-weight: 700; }
+#matrix-counts tr > :nth-child(2) { text-align: left; }
+#matrix-groups { display: flex; flex-wrap: wrap; column-gap: 22px; max-width: none; font-size: .88rem; }
+#matrix-hint { font-size: .85rem; }
+@media (max-width: 790px) {
+  .site-header { position: static; }
+  [id] { scroll-margin-top: 12px; }
+  .study-columns { grid-template-columns: 1fr; }
+  .study .series-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .series-table :is(tbody, tfoot) tr { display: grid; grid-template-columns: 1fr auto; align-items: baseline; border-bottom: 1px solid var(--border); padding: 12px; gap: 6px; }
+  .study .series-table :is(th, td) { border: none; padding: 0; text-align: left; }
+  .series-table tbody td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; color: var(--muted); }
+  .series-table td:last-child { grid-column: 2; grid-row: 1; }
+  .series-table { display: block; }
+  .series-table :is(tbody, tfoot) { display: block; }
+  .study .sample-table :is(th,td) { padding: 10px 5px; font-size: .82rem; }
+  .sample-table th { overflow-wrap: anywhere; }
+  #matrix-counts :is(th, td) { padding: 8px; }
+}
