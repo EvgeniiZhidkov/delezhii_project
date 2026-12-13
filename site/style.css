@@ -292,3 +292,16 @@ details summary { font-weight: 650; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto; }
 }
+
+.nav-links a[aria-current] { color: var(--forest); font-weight: 700; text-decoration: underline; text-underline-offset: 6px; }
+#comparison-title { font: 400 clamp(2.2rem, 4vw, 3.25rem)/1.1 Georgia, serif; }
+.study-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 42px; }
+.study h3 { margin-top: 24px; }
+.study p, .study-more p { color: var(--muted); font-size: .96rem; line-height: 1.6; margin-top: 10px; }
+.study a { color: var(--accent); }
+.study table, #matrix-counts { font-variant-numeric: tabular-nums; background: var(--card); }
+.study th, .study td, #matrix-counts :is(th, td) { padding: 10px 12px; }
+.study thead, #matrix-counts :is(thead, tfoot) { background: var(--surface); }
+.study-more { margin-top: 18px; padding-block: 12px; border-block: 1px solid var(--border); }
+.study-more summary { cursor: pointer; font-weight: 650; color: var(--accent); }
+.study-more p { max-width: 80ch; }

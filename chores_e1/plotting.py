@@ -97,8 +97,8 @@ SCALING_METRICS = {
     "ef1_alpha": "Приближение\nк EF1",
     "sw_ratio": "Эффективность\n(SW / C)",
     "sd_ef1": "Доля SD-EF1",
-    "efx_alpha": "Приближение\nк EFX+",
-    "efx": "Доля EFX+",
+    "efx_alpha": "Приближение\nк EFX",
+    "efx": "Доля EFX",
     "nw_ratio_lower": "Доля MNW\n(нижняя оценка)",
     "ef_alpha": "Приближение\nк EF",
     "ef1": "Доля EF1",
@@ -210,7 +210,7 @@ def plot_scaling(result, *, group=None, paper=False, stats=None):
         paper_panels = []
         for x, fixed, symbol, fixed_symbol, fixed_at, x_label in (
             ("n_agents", "n_items", "n", "m", 15, "Число участников n"),
-            ("n_items", "n_agents", "m", "n", 5, "Число позиций m"),
+            ("n_items", "n_agents", "m", "n", 5, "Число предметов m"),
         ):
             panels = [(x, f"{fixed_symbol} = {value}", x_label, frame)
                       for value, frame in selected.groupby(fixed)

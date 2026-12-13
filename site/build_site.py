@@ -46,21 +46,25 @@ def main():
     if SITE.is_relative_to(output):
         parser.error("--output must be a separate directory")
     output.mkdir(parents=True, exist_ok=True)
-    assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css")}
+    assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css", "shared.js", "examples.js")}
     payload = (json.dumps({"files": fallback_files(output)}, ensure_ascii=False) + "\n").encode("utf-8")
     revision = hashlib.sha256(payload + b"".join(assets.values())).hexdigest()[:12]
     data_file = f"data-{revision}.json"
     (output / "data.json").write_bytes(payload)
     (output / data_file).write_bytes(payload)
-    html = (SITE / "index.html").read_text(encoding="utf-8")
+    versions = {}
     for filename, content in assets.items():
         asset = Path(filename)
         versioned = f"{asset.stem}-{revision}{asset.suffix}"
         (output / filename).write_bytes(content)
         (output / versioned).write_bytes(content)
-        html = html.replace(f'"{filename}"', f'"{versioned}"', 1)
-    html = html.replace('data-results="data.json"', f'data-results="{data_file}"', 1)
-    (output / "index.html").write_text(html, encoding="utf-8")
+        versions[filename] = versioned
+    for page in ("index.html", "examples.html"):
+        html = (SITE / page).read_text(encoding="utf-8")
+        for filename, versioned in versions.items():
+            html = html.replace(f'"{filename}"', f'"{versioned}"')
+        html = html.replace('data-results="data.json"', f'data-results="{data_file}"')
+        (output / page).write_text(html, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"GitHub Pages dashboard built at {output}")
 

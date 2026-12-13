@@ -38,7 +38,9 @@ class DashboardTests(unittest.TestCase):
         scaling = (self.output / "scaling.js").read_bytes()
         stylesheet = (self.output / "style.css").read_bytes()
         payload = (self.output / "data.json").read_bytes()
-        revision = hashlib.sha256(payload + script + scaling + stylesheet).hexdigest()[:12]
+        shared = (self.output / "shared.js").read_bytes()
+        examples = (self.output / "examples.js").read_bytes()
+        revision = hashlib.sha256(payload + script + scaling + stylesheet + shared + examples).hexdigest()[:12]
         html = (self.output / "index.html").read_text(encoding="utf-8")
 
         self.assertIn(f'src="app-{revision}.js" data-results="data-{revision}.json"', html)
@@ -48,6 +50,18 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((self.output / f"scaling-{revision}.js").read_bytes(), scaling)
         self.assertEqual((self.output / f"style-{revision}.css").read_bytes(), stylesheet)
         self.assertEqual((self.output / f"data-{revision}.json").read_bytes(), payload)
+
+    def test_examples_are_independent_of_the_run_catalogue(self):
+        runs = (self.output / "index.html").read_text()
+        examples = (self.output / "examples.html").read_text()
+        self.assertIn('href="examples.html#paper"', runs)
+        self.assertNotIn('id="example-toggle"', runs)
+        self.assertIn('id="example-toggle"', examples)
+        self.assertIn('id="paper"', examples)
+        self.assertNotIn('data-results=', examples)
+        self.assertIn('Число предметов <var>m</var>', runs)
+        for filename in ("app.js", "scaling.js", "index.html", "examples.html"):
+            self.assertNotIn("EFX+", (self.output / filename).read_text())
 
     def test_fallback_excludes_journals_and_source_snapshots(self):
         self.assertFalse(list(self.output.rglob("journal.jsonl")))

@@ -1,5 +1,9 @@
 "use strict";
 
+if (["#example", "#worked-case", "#intro-title", "#worked-model", "#worked-round-robin"].includes(location.hash)) {
+  location.replace("examples.html" + location.hash);
+}
+
 const metrics = {
   prop_alpha: { label: "PROP", name: "Пропорциональная доля" },
   ef_alpha: { label: "EF", name: "Отсутствие зависти" },
@@ -7,7 +11,7 @@ const metrics = {
   po_alpha: { label: "PO", name: "Приближение к Парето-оптимальности", efficiency: true },
   sw_ratio: { label: "SW", name: "Суммарная эффективность", efficiency: true },
   mms_alpha: { label: "MMS", name: "Гарантированная доля" },
-  efx_alpha: { label: "EFX+", name: "Приближение к EFX+" },
+  efx_alpha: { label: "EFX", name: "Приближение к EFX" },
   sd_ef1: { label: "SD-EF1", name: "Доля дележей с SD-EF1" },
   nw_ratio: { label: "MNW", name: "Благосостояние по Нэшу", efficiency: true },
 };
@@ -21,7 +25,6 @@ const moscowClock = new Intl.DateTimeFormat("ru-RU", {
   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });
 const rateLabel = value => value === null ? "н/д" : percent.format(value);
-const get = id => document.getElementById(id);
 const archiveFilters = get("archive-filters");
 const archiveRows = get("archive-rows");
 const archiveSort = [...document.querySelectorAll(".archive-table th[data-sort]")];
@@ -31,15 +34,14 @@ const syncStatus = get("sync-status");
 const folderInput = get("local-folder");
 const openFolder = get("open-folder");
 const folderStatus = get("folder-status");
-const kinds = { goods: "Блага", chores: "Обязанности" };
 const kindControls = [...document.querySelectorAll('input[name="kind"]')];
 const rate = get("rate");
 const rateTitles = {
   ef1: "Доля дележей, прошедших проверку EF1",
   sd_ef1: "Доля дележей, прошедших проверку SD-EF1",
-  efx: "Доля дележей, прошедших проверку EFX+",
-  efx_sd_ef1: "Доля дележей с EFX+ и SD-EF1",
-  all_fair: "Доля дележей с EF1, EFX+ и SD-EF1",
+  efx: "Доля дележей, прошедших проверку EFX",
+  efx_sd_ef1: "Доля дележей с EFX и SD-EF1",
+  all_fair: "Доля дележей с EF1, EFX и SD-EF1",
   po: "Доля Парето-оптимальных дележей",
 };
 const promptChoice = get("prompt-choice");
@@ -53,21 +55,14 @@ const rateDescriptions = {
     goods: "Зависть должна исчезнуть, какую бы вещь с оценкой выше нуля ни убрали из чужого набора.",
     chores: "Зависть должна исчезнуть, какую бы работу с ненулевой стоимостью ни убрали из своего набора.",
   },
-  efx_sd_ef1: "Один и тот же делёж проходит проверки EFX+ и SD-EF1.",
-  all_fair: "Один и тот же делёж проходит проверки EF1, EFX+ и SD-EF1.",
+  efx_sd_ef1: "Один и тот же делёж проходит проверки EFX и SD-EF1.",
+  all_fair: "Один и тот же делёж проходит проверки EF1, EFX и SD-EF1.",
   po: "Делёж Парето-оптимален, если нельзя улучшить результат одного участника без ухудшения результата другого.",
 };
 const settings = new WeakMap();
 const observer = new ResizeObserver(entries => {
   for (const { target } of entries) drawRadar(target);
 });
-
-function element(tag, content, className) {
-  const node = document.createElement(tag);
-  if (content !== undefined) node.textContent = content;
-  if (className) node.className = className;
-  return node;
-}
 
 function createFacet(id, onChange) {
   const control = get(id);
@@ -152,47 +147,6 @@ document.addEventListener("click", event => {
     if (!control.contains(event.target)) control.open = false;
   }
 });
-
-const algorithmDescriptions = {
-  "Round-Robin": {
-    goods: "Участники по очереди выбирают по одной вещи. Каждый берёт самую ценную для себя из оставшихся. Порядок участников в каждом раунде одинаковый.",
-    chores: "Участники по очереди берут по одной работе. Каждый выбирает наименее затратную для себя из оставшихся. Порядок участников в каждом раунде одинаковый.",
-  },
-  MaxSW: {
-    goods: "Сначала оценки участников приводят к одной шкале. Затем каждую вещь получает тот, кто оценил её выше остальных. Так суммарная полезность максимальна.",
-  },
-  MinSW: {
-    chores: "Сначала оценки участников приводят к одной шкале. Затем каждую работу получает тот, для кого она наименее затратна. Так общие затраты минимальны.",
-  },
-  "MNW (exact)": {
-    goods: "Алгоритм перебирает все варианты дележа благ и выбирает тот, у которого произведение полезностей участников наибольшее.",
-  },
-  "EF1-opt (exact)": {
-    goods: "Для каждого дележа алгоритм находит пару, у которой после удаления самой ценной вещи из чужого набора остаётся больше всего зависти. Он выбирает делёж, где эта зависть минимальна. При равенстве выбирает вариант с большей суммарной полезностью.",
-    chores: "Для каждого распределения алгоритм находит пару, у которой после удаления самой затратной работы из своего набора остаётся больше всего зависти. Он выбирает вариант, где эта зависть минимальна. При равенстве выбирает вариант с меньшими общими затратами.",
-  },
-};
-
-function algorithmButton(method, kind, { icon = false } = {}) {
-  const aliases = {
-    "Точный ориентир": "EF1-opt (exact)",
-    "Эвристика": kind === "goods" ? "Round-Robin" : "MinSW",
-  };
-  const name = Object.hasOwn(aliases, method) ? aliases[method] : method;
-  const description = Object.hasOwn(algorithmDescriptions, name) && algorithmDescriptions[name][kind];
-  if (!description) return null;
-  const button = element("button", icon ? "?" : method, icon ? "series-info" : "algorithm-name");
-  button.type = "button";
-  button.setAttribute("aria-haspopup", "dialog");
-  if (icon) button.setAttribute("aria-label", "Об алгоритме " + method);
-  button.addEventListener("click", () => {
-    get("algorithm-info-title").textContent = name;
-    get("algorithm-info-kind").textContent = kinds[kind];
-    get("algorithm-info-text").textContent = description;
-    get("algorithm-dialog").showModal();
-  });
-  return button;
-}
 
 function methodTitle(entry, kind) {
   return (!entry.is_model && algorithmButton(entry.method, kind)) || element("span", entry.label);
@@ -385,7 +339,7 @@ const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
 const reportFiles = [
   ["scaling_summary.csv", "Масштабирование · CSV"],
-  ["no_efx_chores.csv", "Контрпримеры для EFX+ · CSV"],
+  ["no_efx_chores.csv", "Контрпримеры для EFX · CSV"],
 ];
 const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
 const scoresFile = files => files["results.csv"] ? "results.csv" : "public_results.csv";
@@ -402,7 +356,7 @@ function runTitle(id) {
     "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209": "DeepSeek Flash · 150 матриц · обязанности с повторами",
     [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 инструкции",
     [scalingRun]: "Алгоритмы · 1 000 матриц · 10 размеров",
-    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера для EFX+",
+    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера для EFX",
     "runs/legacy_3x6_reports/algorithms_3x6_n20": "Архивный отчёт · алгоритмы · 3×6",
     "runs/legacy_3x6_reports/model_gpt-6.1-sol": "Архивный отчёт · gpt-6.1-sol · 3×6",
     "runs/legacy_3x6_100matrices_algorithms": "Архив · алгоритмы · 100 матриц 3×6",
@@ -419,7 +373,7 @@ function runTitle(id) {
   const descriptors = tags.split("_");
   const mode = descriptors.includes("algorithms") ? "Алгоритмы"
     : descriptors.find(tag => /^(gpt|claude|gemini|deepseek)-/i.test(tag)) || "Модель";
-  const special = descriptors.includes("no-efx") ? " · без EFX+" : descriptors.includes("no-ef") ? " · без EF" : "";
+  const special = descriptors.includes("no-efx") ? " · без EFX" : descriptors.includes("no-ef") ? " · без EF" : "";
   return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special,
     day + "." + month + " · " + key.slice(0, 4)].join(" · ");
 }
@@ -438,7 +392,7 @@ function archiveMetadata(id, files) {
   const multiModel = tags.find(tag => /^\d+models$/.test(tag));
   let scenario = "Сравнение дележей";
   if (folder === "scaling_no_ef") scenario = "Матрицы без EF";
-  else if (tags.includes("no-efx")) scenario = "Контрпримеры для EFX+";
+  else if (tags.includes("no-efx")) scenario = "Контрпримеры для EFX";
   else if (tags.includes("no-ef")) scenario = "Матрицы без EF";
   else if (archive) scenario = algorithm ? "Архив алгоритмов" : "Архив модели";
   else if (algorithm) scenario = range ? "Масштабирование" : "Базовые алгоритмы";
@@ -582,7 +536,51 @@ function scalingCounts(rows) {
   ]));
 }
 
+function showMatrixCounts(rows, scaling, noEfx) {
+  const table = get("matrix-counts");
+  table.replaceChildren();
+  const inputs = rows?.length ? rows : scaling?.length ? scaling
+    : noEfx.map(row => ({ ...row, kind: "chores", group: "no_efx", base_id: 0 }));
+  const summaryOnly = inputs === scaling;
+  const groups = [...new Set(inputs.map(row => row.group).filter(Boolean))].sort(compareNames);
+  const header = table.createTHead().insertRow();
+  for (const title of ["Сценарий", "n × m", ...groups, "Всего"]) {
+    const th = element("th", title);
+    th.scope = "col";
+    th.title = groupLabels[title] || title;
+    header.append(th);
+  }
+  const body = table.createTBody();
+  const footer = table.createTFoot();
+  function addCounts(section, kind, size, subset) {
+    const row = section.insertRow();
+    const label = element("th", kinds[kind]);
+    label.scope = "row";
+    row.append(label, element("td", size));
+    const unique = scores => new Set(scores.map(instanceKey)).size;
+    for (const group of groups) {
+      row.append(element("td", number.format(unique(subset.filter(r => r.group === group)))));
+    }
+    const count = summaryOnly
+      ? [...scalingCounts(subset).values()].reduce((a, b) => a + b, 0)
+      : unique(subset);
+    row.append(element("td", number.format(count)));
+  }
+  for (const kind of Object.keys(kinds)) {
+    const domain = inputs.filter(row => row.kind === kind);
+    if (!domain.length) continue;
+    const sizes = groupBy(domain, row => row.setting);
+    for (const size of [...sizes.keys()].sort(compareNames)) addCounts(body, kind, size, sizes.get(size));
+    if (sizes.size > 1) addCounts(footer, kind, "Все размеры", domain);
+  }
+  get("matrix-note").textContent = summaryOnly
+    ? "В сводке сохранено число матриц на каждый размер без разбивки по генераторам."
+    : "Показан весь прогон до применения фильтров. В каждом сценарии считаем матрицу один раз по размеру, группе и номеру. Разные методы, инструкции и повторы не увеличивают число матриц.";
+  get("matrix-details").hidden = false;
+}
+
 function showOverview(rows, scaling, noEfx) {
+  showMatrixCounts(rows, scaling, noEfx);
   let counts;
   if (rows?.length) {
     counts = new Map([...groupBy(rows, row => row.setting)].map(([setting, scores]) => [
@@ -596,7 +594,7 @@ function showOverview(rows, scaling, noEfx) {
   const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const modelRows = (rows || []).filter(row => row.source === "model");
   const promptCount = new Set(modelRows.map(row => row.prompt_variant).filter(Boolean)).size;
-  get("run-size-label").textContent = counts.size === 1 ? "Участники × позиции" : "Размеров задач";
+  get("run-size-label").textContent = counts.size === 1 ? "Участники × предметы" : "Размеров задач";
   get("run-size").textContent = counts.size === 1
     ? counts.keys().next().value.replace("×", " × ") : number.format(counts.size);
   get("run-matrices").textContent = number.format(total);
@@ -742,10 +740,10 @@ function renderMethodGroup(name, entries, axes, kind) {
   const scores = element("table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
-    "EF1", "EFX+", "SD-EF1", "Все три", kind === "goods" ? "Полезность" : "Затраты"]) {
+    "EF1", "EFX", "SD-EF1", "Все три", kind === "goods" ? "Полезность" : "Затраты"]) {
     const cell = element("th", label);
     cell.scope = "col";
-    if (label === "Все три") cell.title = "EF1, EFX+ и SD-EF1";
+    if (label === "Все три") cell.title = "EF1, EFX и SD-EF1";
     header.append(cell);
   }
   scores.createTBody().append(...table(entries, kind));
@@ -866,7 +864,7 @@ function showScalingOverview() {
     container.replaceChildren();
     return;
   }
-  container.replaceChildren(element("p", "1 000 матриц для 10 размеров. Слева сравниваем разное число участников при 15 позициях. Справа меняем число позиций при 5 участниках.", "chart-note"));
+  container.replaceChildren(element("p", "1 000 матриц для 10 размеров. Слева сравниваем разное число участников при 15 предметах. Справа меняем число предметов при 5 участниках.", "chart-note"));
   appendScalingFigures(container, run.files);
   if (run.files["scaling_summary.csv"]) {
     const downloads = element("div", undefined, "downloads");
@@ -932,15 +930,15 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
     }
   }
   if (noEfx?.length) {
-    report.append(element("h2", "Когда EFX+ недостижимо для обязанностей"));
+    report.append(element("h2", "Когда EFX недостижимо для обязанностей"));
     const count = new Set(noEfx.map(row => row.setting)).size;
     report.append(element("p", quantity(count, "матрица", "матрицы", "матриц"), "chart-note"));
     const scroll = element("div", undefined, "table-scroll");
     scroll.tabIndex = 0;
-    scroll.setAttribute("aria-label", "Результаты на контрпримерах для EFX+");
+    scroll.setAttribute("aria-label", "Результаты на контрпримерах для EFX");
     const data = element("table");
     const head = data.createTHead().insertRow();
-    for (const label of ["Размер", "Метод", "EF1", "SD-EF1", "EFX+", "Приближение к EFX+", "SW"]) {
+    for (const label of ["Размер", "Метод", "EF1", "SD-EF1", "EFX", "Приближение к EFX", "SW"]) {
       const cell = element("th", label);
       cell.scope = "col";
       head.append(cell);
@@ -970,6 +968,7 @@ async function selectRun(run) {
   get("interactive").hidden = true;
   get("report").hidden = true;
   get("run-stats").hidden = true;
+  get("matrix-details").hidden = true;
   get("run-results").hidden = !run;
   get("retry-run").hidden = true;
   get("downloads").replaceChildren();
@@ -1195,21 +1194,6 @@ async function syncRuns(announce = false) {
 }
 
 const scalingExplorer = new ScalingExplorer(loadScalingRows, scalingRun);
-
-get("worked-round-robin-method").replaceChildren(algorithmButton("Round-Robin", "goods"));
-
-const exampleToggle = get("example-toggle");
-let puzzleRemoved = false;
-exampleToggle.hidden = false;
-exampleToggle.addEventListener("click", () => {
-  puzzleRemoved = !puzzleRemoved;
-  exampleToggle.setAttribute("aria-pressed", String(puzzleRemoved));
-  exampleToggle.textContent = puzzleRemoved ? "Вернуть пазл" : "Убрать пазл";
-  get("example-extra").setAttribute("data-removed", String(puzzleRemoved));
-  get("example-verdict").textContent = puzzleRemoved
-    ? "Без пазла набор Бори стоит 2 балла, а книга Ани — 3. Аня больше не завидует Боре."
-    : "По оценкам Ани, у Бори 4 балла, а у неё 3. Аня завидует Боре.";
-});
 
 for (const control of [get("reference"), ...kindControls]) {
   control.addEventListener("change", renderInteractive);

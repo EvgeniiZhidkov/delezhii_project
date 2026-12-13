@@ -4,8 +4,8 @@ const scalingMetrics = {
   ef1_alpha: "Приближение к EF1",
   sw_ratio: "Суммарная эффективность",
   sd_ef1: "Доля дележей с SD-EF1",
-  efx_alpha: "Приближение к EFX+",
-  efx: "Доля дележей с EFX+",
+  efx_alpha: "Приближение к EFX",
+  efx: "Доля дележей с EFX",
   nw_ratio_lower: "MNW · нижняя оценка",
   nw_ratio: "MNW · сравнение с максимумом",
   ef_alpha: "Приближение к EF",
@@ -343,7 +343,7 @@ class ScalingExplorer {
     this.metric.disabled = !canPlot || available.length < 2;
     this.intervals.disabled = !canPlot || !hasIntervals;
     if (!canPlot) {
-      this.status.textContent = "Для графика нужны хотя бы два размера с одинаковым числом участников или позиций. Выберите другой прогон.";
+      this.status.textContent = "Для графика нужны хотя бы два размера с одинаковым числом участников или предметов. Выберите другой прогон.";
       return;
     }
     const sizes = scalingCounts(rows);

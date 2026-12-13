@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#f6f7f1">
   <title>E1 — Справедливый делёж</title>
   <link rel="stylesheet" href="style.css">
+  <script src="shared.js" defer></script>
   <script src="scaling.js" defer></script>
   <script src="app.js" data-results="data.json" defer></script>
 </head>
@@ -14,10 +15,11 @@
   <a class="skip-link" href="#compare">Перейти к прогонам</a>
   <header class="site-header">
     <nav class="wrap topbar" aria-label="Навигация">
-      <a class="brand" href="#intro-title"><span>E1</span> Справедливый делёж</a>
+      <a class="brand" href="./"><span>E1</span> Справедливый делёж</a>
       <div class="nav-links">
-        <a href="#compare">Прогоны</a>
-        <a href="#example">Пример</a>
+        <a href="#compare" aria-current="page">Прогоны</a>
+        <a href="examples.html">Введение и примеры</a>
+        <a href="examples.html#paper">Статья и данные</a>
         <a href="#scaling">Размер задачи</a>
         <a href="#method">Метрики</a>
         <a href="https://github.com/EvgeniiZhidkov/delezhii_project">GitHub</a>
@@ -26,20 +28,16 @@
   </header>
 
   <main>
-    <section class="wrap introduction" aria-labelledby="intro-title">
-      <h1 id="intro-title">Справедливый делёж благ и обязанностей</h1>
-      <p>Мы даём модели и алгоритмам одни и те же задачи и сравниваем их решения по справедливости и эффективности.</p>
-    </section>
-
     <section class="wrap comparison" id="compare" aria-labelledby="comparison-title">
       <div class="archive-heading">
-        <h2 id="comparison-title">Прогоны</h2>
+        <h1 id="comparison-title">Прогоны</h1>
         <div class="run-tools">
           <button type="button" id="refresh" hidden>Обновить список</button>
           <button type="button" id="open-folder" hidden>Открыть папку</button>
           <input type="file" id="local-folder" webkitdirectory hidden>
         </div>
       </div>
+      <p class="section-lead">Выберите прогон, чтобы сравнить дележи модели и алгоритмов на одних и тех же матрицах. <a href="examples.html#inputs">Как составлены выборки</a></p>
       <form class="archive-filters" id="archive-filters" aria-label="Фильтры прогонов" hidden>
         <div class="archive-fields">
           <label class="field archive-search">Поиск
@@ -72,7 +70,7 @@
             <tr>
               <th scope="col" data-sort="scenario"><button type="button">Сценарий</button></th>
               <th scope="col" data-sort="model"><button type="button">Модель</button></th>
-              <th scope="col" data-sort="size"><button type="button">Участники × позиции</button></th>
+              <th scope="col" data-sort="size"><button type="button">Участники × предметы</button></th>
               <th scope="col" data-sort="matrices"><button type="button">Матриц</button></th>
               <th scope="col" data-sort="time" aria-sort="descending"><button type="button">Дата и время (МСК)</button></th>
               <th scope="col">Файлы</th>
@@ -97,6 +95,13 @@
         <div id="run-model"><dt>Ответов модели</dt><dd id="run-answers"></dd></div>
         <div id="run-prompts"><dt>Вариантов инструкции</dt><dd id="run-variants"></dd></div>
       </dl>
+      <details class="study-more" id="matrix-details" hidden>
+        <summary>Состав выборки по размерам и типам оценок</summary>
+        <p id="matrix-note"></p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Состав выборки">
+          <table id="matrix-counts"></table>
+        </div>
+      </details>
       <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
         <fieldset class="mode">
           <legend>Что распределяем</legend>
@@ -107,7 +112,7 @@
             <label for="chores">Обязанности</label>
           </div>
         </fieldset>
-        <div class="field" id="size-field">Участники × позиции
+        <div class="field" id="size-field">Участники × предметы
           <details class="facet" id="size"><summary>Все размеры</summary><div class="facet-options"></div></details>
         </div>
         <div class="field" id="group-field">Как заданы оценки
@@ -129,9 +134,9 @@
                 <select id="rate" aria-describedby="rate-description">
                   <option value="ef1">До одного удаления (EF1)</option>
                   <option value="sd_ef1">По порядку предпочтений (SD-EF1)</option>
-                  <option value="efx">Любое удаление (EFX+)</option>
-                  <option value="efx_sd_ef1">EFX+ и SD-EF1 вместе</option>
-                  <option value="all_fair">EF1, EFX+ и SD-EF1 вместе</option>
+                  <option value="efx">Любое удаление (EFX)</option>
+                  <option value="efx_sd_ef1">EFX и SD-EF1 вместе</option>
+                  <option value="all_fair">EF1, EFX и SD-EF1 вместе</option>
                   <option value="po">Парето-оптимальность (PO)</option>
                 </select>
               </label>
@@ -162,79 +167,6 @@
       </div>
     </section>
 
-    <section class="wrap example-section" id="example" aria-labelledby="example-title">
-      <div class="example-intro">
-        <h2 id="example-title">Как проверяем справедливость</h2>
-        <p>У Ани книга, у Бори игра и пазл. Аня оценивает книгу в 3 балла, а игру и пазл — по 2.</p>
-        <p>Чтобы проверить <strong>EF1</strong>, мысленно уберём одну вещь из набора Бори и снова сравним наборы по оценкам Ани. Для обязанностей участник мысленно убирает одну работу из своего набора. В эксперименте мы проверяем так каждую пару участников.</p>
-        <a class="example-link" href="#worked-case">Пример из эксперимента</a>
-      </div>
-      <div class="example-card">
-        <h3>Два набора глазами Ани</h3>
-        <div class="example-bundles">
-          <div class="example-bundle">
-            <span>Аня</span>
-            <span class="example-item">Книга <strong>3</strong></span>
-          </div>
-          <div class="example-bundle">
-            <span>Боря</span>
-            <span class="example-item">Игра <strong>2</strong></span>
-            <span class="example-item" id="example-extra">Пазл <strong>2</strong></span>
-          </div>
-        </div>
-        <button type="button" id="example-toggle" aria-pressed="false" hidden>Убрать пазл</button>
-        <p class="example-verdict" id="example-verdict" aria-live="polite">По оценкам Ани, у Бори 4 балла, а у неё 3. Аня завидует Боре.</p>
-      </div>
-    </section>
-
-    <section class="wrap worked-case" id="worked-case" aria-labelledby="worked-case-title">
-      <h2 id="worked-case-title">Как модель и Round-Robin делят шесть вещей</h2>
-      <p class="section-lead">Три участника ставят каждой вещи 1 или 2 балла. Мы попросили модель максимизировать суммарную полезность. В Round-Robin участники по очереди выбирают самую ценную для себя вещь из оставшихся.</p>
-
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица оценок">
-        <table class="worked-weights">
-          <caption>Оценки участников</caption>
-          <thead>
-            <tr><th scope="col">Участник</th><th scope="col">Вещь 1</th><th scope="col">Вещь 2</th><th scope="col">Вещь 3</th><th scope="col">Вещь 4</th><th scope="col">Вещь 5</th><th scope="col">Вещь 6</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row">У1</th><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td><td>2</td></tr>
-            <tr class="worked-focus"><th scope="row">У2</th><td>2</td><td>1</td><td>2</td><td>1</td><td>2</td><td>2</td></tr>
-            <tr><th scope="row">У3</th><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="worked-results">
-        <article class="panel worked-result" id="worked-model" aria-labelledby="worked-model-title">
-          <h3 id="worked-model-title">Модель gpt-6.1-sol</h3>
-          <p class="worked-verdict" data-passed="false">Условие EF1 не выполнено</p>
-          <dl class="worked-bundles" aria-label="Номера полученных вещей">
-            <div><dt>У1</dt><dd>Вещи 1, 2, 4, 6</dd></div>
-            <div><dt>У2</dt><dd>Вещь 5</dd></div>
-            <div><dt>У3</dt><dd>Вещь 3</dd></div>
-          </dl>
-          <p>По оценкам У2, его вещь стоит 2 балла, а набор У1 — 6. Даже без вещи № 1, одной из самых ценных для У2, набор У1 стоит <strong>4 балла</strong>. У2 по-прежнему завидует У1.</p>
-        </article>
-        <article class="panel worked-result" id="worked-round-robin" aria-labelledby="worked-round-robin-title">
-          <h3 id="worked-round-robin-title">Алгоритм <span id="worked-round-robin-method">Round-Robin</span></h3>
-          <p class="worked-verdict" data-passed="true">Условие EF1 выполнено</p>
-          <dl class="worked-bundles" aria-label="Номера полученных вещей">
-            <div><dt>У1</dt><dd>Вещи 1, 2</dd></div>
-            <div><dt>У2</dt><dd>Вещи 3, 5</dd></div>
-            <div><dt>У3</dt><dd>Вещи 4, 6</dd></div>
-          </dl>
-          <p>У2 оценивает свой набор в <strong>4 балла</strong>, а каждый чужой — в 3. По оценкам У1 и У3, их собственные наборы тоже не хуже чужих. Здесь никто никому не завидует, поэтому EF1 выполнено.</p>
-        </article>
-      </div>
-
-      <p class="section-lead">Суммарная полезность выше у модели — 120 баллов против 115 у Round-Robin. Для сравнения мы приводим шкалу каждого участника к 100 баллам за все шесть вещей.</p>
-      <div class="worked-links">
-        <a href="#compare">К списку прогонов</a>
-        <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/runs/3x6_5matrices_gpt-6.1-sol_4prompts/journal.jsonl#L33-L39">Исходный делёж в журнале ↗</a>
-      </div>
-    </section>
-
     <section class="wrap scaling-section" id="scaling" aria-labelledby="scaling-title">
       <h2 id="scaling-title">Как влияет размер задачи</h2>
       <p class="section-lead">Чтобы увидеть значения для отдельного размера, выберите точку на графике мышью, касанием или клавишами со стрелками.</p>
@@ -256,7 +188,7 @@
         <section class="scaling-panel" id="scaling-n" aria-labelledby="scaling-n-title" hidden>
           <div class="scaling-panel-head">
             <h3 id="scaling-n-title">Число участников <var>n</var></h3>
-            <label class="field">Число позиций <var>m</var>
+            <label class="field">Число предметов <var>m</var>
               <select id="scaling-fixed-m"></select>
             </label>
           </div>
@@ -265,12 +197,12 @@
         </section>
         <section class="scaling-panel" id="scaling-m" aria-labelledby="scaling-m-title" hidden>
           <div class="scaling-panel-head">
-            <h3 id="scaling-m-title">Число позиций <var>m</var></h3>
+            <h3 id="scaling-m-title">Число предметов <var>m</var></h3>
             <label class="field">Число участников <var>n</var>
               <select id="scaling-fixed-n"></select>
             </label>
           </div>
-          <canvas id="scaling-m-canvas" tabindex="0" aria-label="Результаты по числу вещей или работ. Выберите точку клавишами со стрелками."></canvas>
+          <canvas id="scaling-m-canvas" tabindex="0" aria-label="Результаты по числу предметов. Выберите точку клавишами со стрелками."></canvas>
           <div class="scaling-point" id="scaling-m-point" aria-live="polite"></div>
         </section>
       </div>
@@ -288,7 +220,7 @@
           <dl>
             <div><dt>EF</dt><dd>По собственным оценкам каждый считает свой набор не хуже любого чужого.</dd></div>
             <div><dt>EF1</dt><dd>Если участник завидует чужому набору, зависть можно устранить, мысленно убрав одну чужую вещь или одну свою работу. Это должно быть верно для каждой пары участников.</dd></div>
-            <div><dt>EFX+</dt><dd>Зависть должна исчезнуть после удаления любой чужой вещи, которую участник оценил выше нуля. Для обязанностей проверяют удаление любой своей работы с ненулевыми затратами.</dd></div>
+            <div><dt>EFX</dt><dd>Зависть должна исчезнуть после удаления любой чужой вещи, которую участник оценил выше нуля. Для обязанностей проверяют удаление любой своей работы с ненулевыми затратами.</dd></div>
             <div><dt>SD-EF1</dt><dd>Условие EF1 выполняется при любых численных оценках, которые сохраняют порядок предпочтений.</dd></div>
           </dl>
           <dl>

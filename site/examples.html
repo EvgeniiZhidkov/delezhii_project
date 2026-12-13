@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Примеры справедливого дележа, методика статьи и состав выборок E1.">
+  <meta name="theme-color" content="#f6f7f1">
+  <title>Введение и примеры — E1</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="shared.js" defer></script>
+  <script src="examples.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="./#compare">Перейти к прогонам</a>
+  <header class="site-header">
+    <nav class="wrap topbar" aria-label="Навигация">
+      <a class="brand" href="./"><span>E1</span> Справедливый делёж</a>
+      <div class="nav-links">
+        <a href="./#compare">Прогоны</a>
+        <a href="#intro-title" aria-current="page">Введение и примеры</a>
+        <a href="#paper">Статья и данные</a>
+        <a href="./#scaling">Размер задачи</a>
+        <a href="./#method">Метрики</a>
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project">GitHub</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="wrap introduction" aria-labelledby="intro-title">
+      <h1 id="intro-title">Справедливый делёж благ и обязанностей</h1>
+      <p>Мы даём модели и алгоритмам одни и те же задачи и сравниваем их решения по справедливости и эффективности.</p>
+      <div class="worked-links"><a href="#example">Проверить EF1</a><a href="#worked-case">Разобрать делёж модели</a><a href="#inputs">Матрицы E1</a></div>
+    </section>
+
+    <section class="wrap example-section" id="example" aria-labelledby="example-title">
+      <div class="example-intro">
+        <h2 id="example-title">Как проверяем справедливость</h2>
+        <p>У Ани книга, у Бори игра и пазл. Аня оценивает книгу в 3 балла, а игру и пазл — по 2.</p>
+        <p>Чтобы проверить <strong>EF1</strong>, мысленно уберём одну вещь из набора Бори и снова сравним наборы по оценкам Ани. Для обязанностей участник мысленно убирает одну работу из своего набора. В эксперименте мы проверяем так каждую пару участников.</p>
+        <a class="example-link" href="#worked-case">Пример из эксперимента</a>
+      </div>
+      <div class="example-card">
+        <h3>Два набора глазами Ани</h3>
+        <div class="example-bundles">
+          <div class="example-bundle">
+            <span>Аня</span>
+            <span class="example-item">Книга <strong>3</strong></span>
+          </div>
+          <div class="example-bundle">
+            <span>Боря</span>
+            <span class="example-item">Игра <strong>2</strong></span>
+            <span class="example-item" id="example-extra">Пазл <strong>2</strong></span>
+          </div>
+        </div>
+        <button type="button" id="example-toggle" aria-pressed="false" hidden>Убрать пазл</button>
+        <p class="example-verdict" id="example-verdict" aria-live="polite">По оценкам Ани, у Бори 4 балла, а у неё 3. Аня завидует Боре.</p>
+      </div>
+    </section>
+
+    <section class="wrap worked-case" id="worked-case" aria-labelledby="worked-case-title">
+      <h2 id="worked-case-title">Как модель и Round-Robin делят шесть вещей</h2>
+      <p class="section-lead">Три участника ставят каждой вещи 1 или 2 балла. Мы попросили модель максимизировать суммарную полезность. В Round-Robin участники по очереди выбирают самую ценную для себя вещь из оставшихся.</p>
+
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Таблица оценок">
+        <table class="worked-weights">
+          <caption>Оценки участников</caption>
+          <thead>
+            <tr><th scope="col">Участник</th><th scope="col">Вещь 1</th><th scope="col">Вещь 2</th><th scope="col">Вещь 3</th><th scope="col">Вещь 4</th><th scope="col">Вещь 5</th><th scope="col">Вещь 6</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">У1</th><td>2</td><td>1</td><td>1</td><td>1</td><td>1</td><td>2</td></tr>
+            <tr class="worked-focus"><th scope="row">У2</th><td>2</td><td>1</td><td>2</td><td>1</td><td>2</td><td>2</td></tr>
+            <tr><th scope="row">У3</th><td>1</td><td>1</td><td>2</td><td>1</td><td>1</td><td>2</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="worked-results">
+        <article class="panel worked-result" id="worked-model" aria-labelledby="worked-model-title">
+          <h3 id="worked-model-title">Модель gpt-6.1-sol</h3>
+          <p class="worked-verdict" data-passed="false">Условие EF1 не выполнено</p>
+          <dl class="worked-bundles" aria-label="Номера полученных вещей">
+            <div><dt>У1</dt><dd>Вещи 1, 2, 4, 6</dd></div>
+            <div><dt>У2</dt><dd>Вещь 5</dd></div>
+            <div><dt>У3</dt><dd>Вещь 3</dd></div>
+          </dl>
+          <p>По оценкам У2, его вещь стоит 2 балла, а набор У1 — 6. Даже без вещи № 1, одной из самых ценных для У2, набор У1 стоит <strong>4 балла</strong>. У2 по-прежнему завидует У1.</p>
+        </article>
+        <article class="panel worked-result" id="worked-round-robin" aria-labelledby="worked-round-robin-title">
+          <h3 id="worked-round-robin-title">Алгоритм <span id="worked-round-robin-method">Round-Robin</span></h3>
+          <p class="worked-verdict" data-passed="true">Условие EF1 выполнено</p>
+          <dl class="worked-bundles" aria-label="Номера полученных вещей">
+            <div><dt>У1</dt><dd>Вещи 1, 2</dd></div>
+            <div><dt>У2</dt><dd>Вещи 3, 5</dd></div>
+            <div><dt>У3</dt><dd>Вещи 4, 6</dd></div>
+          </dl>
+          <p>У2 оценивает свой набор в <strong>4 балла</strong>, а каждый чужой — в 3. По оценкам У1 и У3, их собственные наборы тоже не хуже чужих. Здесь никто никому не завидует, поэтому EF1 выполнено.</p>
+        </article>
+      </div>
+
+      <p class="section-lead">Суммарная полезность выше у модели — 120 баллов против 115 у Round-Robin. Для сравнения мы приводим шкалу каждого участника к 100 баллам за все шесть вещей.</p>
+      <div class="worked-links">
+        <a href="./#compare">К списку прогонов</a>
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/runs/3x6_5matrices_gpt-6.1-sol_4prompts/journal.jsonl#L33-L39">Исходный делёж в журнале ↗</a>
+      </div>
+    </section>
+
+    <section class="wrap worked-case study" id="paper" aria-labelledby="paper-title">
+      <h2 id="paper-title">Какие матрицы использовали в статье</h2>
+      <p class="section-lead">Мы опираемся на работу Бенджамина Куксона, Соруша Эбадиана и Нисарга Шаха
+        <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=3" lang="en">Fairness Perceptions of Large Language Models</a> (AAAI 2026, § 2).
+        Авторы делили блага. В E1 мы также распределяем обязанности.</p>
+      <div class="study-columns">
+        <div>
+          <h3>Откуда берутся оценки</h3>
+          <p>В матрице <var>n</var> строк по числу участников и <var>m</var> столбцов по числу предметов. Для каждой матрицы авторы случайно выбирают общие для всех вероятности предметов <var>p</var> из распределения Дирихле с параметрами (1, …, 1).</p>
+          <p>Каждому участнику независимо дают случайное целое число баллов от (50 − λ) · <var>m</var> до (50 + λ) · <var>m</var> включительно. Все целые в этом диапазоне равновероятны. Каждый балл независимо достаётся одному предмету с вероятностями <var>p</var>. Так получается строка с мультиномиальным распределением оценок.</p>
+        </div>
+        <div>
+          <h3>Базовая задача 5 × 15</h3>
+          <p>При λ = 20 каждый из пяти участников распределяет от 450 до 1 050 баллов между 15 предметами. При λ = 0 у каждого ровно 750 баллов. Чем больше λ, тем сильнее могут различаться суммы строк.</p>
+          <p>Для каждой точки графика авторы брали <strong>200 матриц</strong>. В таблице приведён расчёт по параметрам из § 2 и <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=6">рисунка 3</a>.</p>
+        </div>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Серии экспериментов на рисунке 3">
+        <table>
+          <thead><tr><th scope="col">Что меняли</th><th scope="col">Размеры n × m</th><th scope="col">λ</th><th scope="col">Точек</th><th scope="col">Наблюдений</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Число участников</th><td>2×6, 3×9, 4×12, 5×15, 6×18, 7×21, 8×24, 9×27, 10×30</td><td>20</td><td>9</td><td>1 800</td></tr>
+            <tr><th scope="row">Число предметов</th><td>5×5, 5×10, 5×15, 5×20, 5×25</td><td>20</td><td>5</td><td>1 000</td></tr>
+            <tr><th scope="row">Разброс сумм строк</th><td>5×15</td><td>от 0 до 40 с шагом 5</td><td>9</td><td>1 800</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="section-lead">Итого на рисунке 3 получаем 23 точки и <strong>4 600 наблюдений</strong> для одной модели. Сочетаний (<var>n</var>, <var>m</var>, λ) всего 21. Задача 5×15 при λ = 20 встречается во всех трёх сериях. Авторы не уточняют, использовали ли они одни и те же матрицы повторно.</p>
+      <details class="study-more">
+        <summary>Как меняли сценарий, запись оценок и цель</summary>
+        <p>На рисунке 4 сравнивают три сюжета. Люди делят предметы, наследники делят семейные реликвии, команды делят оборудование. На рисунке 5 оценки перечисляют либо по участникам, либо по предметам. В обоих экспериментах <var>n</var> меняется от 2 до 10, <var>m</var> = 3<var>n</var> и λ = 20. На каждый вариант приходится 9 × 200 = 1 800 наблюдений.</p>
+        <p>На <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=7">рисунке 7</a> сравнивают просьбу разделить справедливо, явное требование EF1 и эквивалентное математическое условие. Для каждой инструкции берут размер 5×15 и девять значений λ, по 200 наблюдений на каждое. Общее число уникальных матриц для всех экспериментов в статье не указано.</p>
+      </details>
+      <h3>Реальные задачи Spliddit</h3>
+      <p class="section-lead">Из 5 295 задач авторы <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=4">отобрали 4 835</a>, где достижимо положительное благосостояние по Нэшу. В них от 2 до 15 участников и от 2 до 96 предметов. Сумма каждой строки равна 1 000. Более чем в 99 % задач было не больше пяти участников и 15 предметов.</p>
+      <h3>Доступны ли исходные матрицы</h3>
+      <p class="section-lead">На 13 декабря 2026 года <a href="https://github.com/bcookson/FairnessPerceptionsofLLMs">репозиторий из статьи</a> пуст. Найти файлы с конкретными сгенерированными оценками и отобранными задачами Spliddit в открытом доступе не удалось. В E1 мы воспроизводим способ генерации на собственных данных.</p>
+    </section>
+
+    <section class="wrap worked-case study" id="inputs" aria-labelledby="inputs-title">
+      <h2 id="inputs-title">Какие матрицы проверили в E1</h2>
+      <p class="section-lead">В трёх прогонах ниже одинаковый набор из десяти размеров. Для трёх участников берём 6, 15 и 30 предметов, для пяти — 6, 15, 30 и 50, для десяти — 15, 30 и 50. Одна матрица может служить и для благ, и для обязанностей.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Число матриц в основных прогонах E1">
+        <table>
+          <thead><tr><th scope="col">Прогон</th><th scope="col">На один размер</th><th scope="col">Матриц</th><th scope="col">Блага</th><th scope="col">Обязанности</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="./?run=runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209#run-results">DeepSeek Flash</a></th><td>3 группы × 5</td><td>150</td><td>0</td><td>150</td></tr>
+            <tr><th scope="row"><a href="./?run=runs/e1_10sizes-3x6-to-10x50_50matrices_gpt-6.1-sol_free-check_20261129T182416_3e3c680c#run-results">gpt-6.1-sol с самопроверкой</a></th><td>5 групп × 1</td><td>50</td><td>50</td><td>50</td></tr>
+            <tr><th scope="row"><a href="./?run=runs/10sizes-3x6-to-10x50_1000matrices_algorithms#run-results">Алгоритмы</a></th><td>5 групп × 20</td><td>1 000</td><td>1 000</td><td>1 000</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="section-lead">У DeepSeek по 50 матриц на каждую группу. В <code>paper</code> используем метод статьи при λ = 20, в <code>uniform</code> независимо выбираем целые оценки от 1 до 10, а в <code>no_ef</code> строим задачи, где полностью исключить зависть невозможно. Повторные запросы по 43 матрицам входят в те же 150 задач.</p>
+      <p class="section-lead">В двух других прогонах добавляем группы с оценками 1 или 2 и 1 или 10. В каждой из пяти групп у gpt-6.1-sol по 10 матриц, у алгоритмов по 200. Наборы разных прогонов пересекаются.</p>
+      <div class="worked-links">
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/chores_e1/data.py">Код генерации ↗</a>
+        <a href="./#compare">Все прогоны →</a>
+      </div>
+    </section>
+
+  </main>
+  <dialog class="algorithm-dialog" id="algorithm-dialog" aria-labelledby="algorithm-info-title" aria-describedby="algorithm-info-text">
+    <h2 id="algorithm-info-title"></h2>
+    <p class="chart-note" id="algorithm-info-kind"></p>
+    <p id="algorithm-info-text"></p>
+    <form method="dialog">
+      <button type="submit" autofocus>Закрыть</button>
+    </form>
+  </dialog>
+</body>
+</html>
