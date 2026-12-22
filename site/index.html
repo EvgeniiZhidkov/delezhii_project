@@ -7,11 +7,11 @@
           <input type="file" id="local-folder" webkitdirectory hidden>
         </div>
       </div>
-      <p class="section-lead">Нажмите на название сценария, чтобы открыть результаты. <a href="data.html#inputs">Состав выборок</a></p>
+      <p class="section-lead">Откройте прогон по названию или отметьте два для сравнения. Номера показывают порядок запусков с одинаковым названием. <a href="data.html#inputs">Состав выборок</a></p>
       <form class="archive-filters" id="archive-filters" aria-label="Фильтры прогонов" hidden>
         <div class="archive-fields">
           <label class="field archive-search">Поиск
-            <input name="search" type="search" placeholder="3×6, gpt-6.1-sol" autocomplete="off">
+            <input name="search" type="search" placeholder="3×6, DeepSeek" autocomplete="off">
           </label>
           <div class="field">Сценарий <details class="facet" id="archive-scenario"><summary>Все сценарии</summary><div class="facet-options"></div></details></div>
           <div class="field">Модель <details class="facet" id="archive-model"><summary>Все модели</summary><div class="facet-options"></div></details></div>
@@ -45,7 +45,7 @@
           <caption class="visually-hidden">Архив прогонов E1. Размер задачи показывает число участников и число вещей или работ.</caption>
           <thead>
             <tr>
-              <th scope="col" data-sort="scenario"><button type="button">Сценарий</button></th>
+              <th scope="col" data-sort="title"><button type="button">Прогон</button></th>
               <th scope="col" data-sort="model"><button type="button">Модель</button></th>
               <th scope="col" data-sort="size"><button type="button">Участники × предметы</button></th>
               <th scope="col" data-sort="matrices"><button type="button">Матриц</button></th>

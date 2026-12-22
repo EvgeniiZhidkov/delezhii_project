@@ -317,6 +317,7 @@ function downloadLink(path, label, filename) {
 
 const repository = "EvgeniiZhidkov/delezhii_project";
 const api = "https://api.github.com/repos/" + repository;
+const combinedChores = "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209";
 const pilotRun = "runs/3x6_5matrices_gpt-6.1-sol_4prompts";
 const scalingRun = "runs/10sizes-3x6-to-10x50_1000matrices_algorithms";
 const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv|(?:answers|allocations|explanations)\.jsonl|report\.html)$/;
@@ -347,63 +348,76 @@ function quantity(count, one, few, many) {
   return number.format(count) + " " + (category === "one" ? one : category === "few" ? few : many);
 }
 
-function runTitle(id) {
-  const names = {
-    "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209": "DeepSeek Flash · 150 матриц · обязанности с повторами",
-    [pilotRun]: "Пилот · 5 матриц 3×6 · gpt-6.1-sol · 4 инструкции",
-    [scalingRun]: "Алгоритмы · 1 000 матриц · 10 размеров",
-    "runs/3sizes-4x13-to-10x31_3matrices_no-efx_algorithms": "Алгоритмы · 3 контрпримера для EFX",
-    "runs/legacy_3x6_reports/algorithms_3x6_n20": "Архивный отчёт · алгоритмы · 3×6",
-    "runs/legacy_3x6_reports/model_gpt-6.1-sol": "Архивный отчёт · gpt-6.1-sol · 3×6",
-    "runs/legacy_3x6_100matrices_algorithms": "Архив · алгоритмы · 100 матриц 3×6",
-    "runs/legacy_3x6_25matrices_gpt-6.1-sol": "Архив · gpt-6.1-sol · 25 матриц 3×6",
-  };
-  if (Object.hasOwn(names, id)) return names[id];
-  const folder = id.split("/").at(-1);
-  if (folder === "scaling_no_ef") return "Сводка по размерам · матрицы без EF";
-  const match = runNamePattern.exec(folder);
-  if (!match) return folder.replaceAll("_", " · ");
-  const [, shape, count, tags] = match;
-  const sizes = /^(\d+)sizes-/.exec(shape);
-  const size = sizes ? quantity(Number(sizes[1]), "размер", "размера", "размеров") : shape.replace("x", "×");
-  const descriptors = tags.split("_");
-  const mode = descriptors.includes("algorithms") ? "Алгоритмы"
-    : descriptors.find(tag => /^(gpt|claude|gemini|deepseek)-/i.test(tag)) || "Модель";
-  const special = descriptors.includes("no-efx") ? " · без EFX" : descriptors.includes("no-ef") ? " · без EF" : "";
-  return [mode, quantity(Number(count), "матрица", "матрицы", "матриц"), size + special].join(" · ");
-}
+// These early exports use the same folder format as later five-method runs.
+const heuristicRuns = new Set([
+  "b685196f", "f0969aec", "5b57c766", "4ecba6e3", "54a0b25d",
+]);
 
 function archiveMetadata(id, files) {
   const folder = id.split("/").at(-1);
   const match = runNamePattern.exec(folder);
   const shape = match?.[1] || /(?:[/_])((?:\d+sizes-)?\d+x\d+(?:-to-\d+x\d+)?)(?:_|$)/.exec(id)?.[1];
-  const range = /^\d+sizes-(.+)-to-(.+)$/.exec(shape);
-  const size = (range ? range.slice(1).join("–") : shape || "").replaceAll("x", "×");
+  const range = /^(\d+)sizes-(.+)-to-(.+)$/.exec(shape);
+  const size = (range ? range.slice(2).join("–") : shape || "").replaceAll("x", "×");
   const count = match?.[2] || /_(\d+)matri(?:x|ces)(?:_|$)/.exec(folder)?.[1];
   const tags = (match?.[3] || folder).split("_");
-  const algorithm = tags.includes("algorithms");
+  const summary = folder === "scaling_no_ef";
+  const algorithm = tags.includes("algorithms") || summary;
   const archive = id.startsWith("runs/legacy_");
-  const model = tags.find(tag => /^(?:gpt|claude|gemini|deepseek|o\d)-/i.test(tag));
+  const modelId = tags.find(tag => /^(?:gpt|claude|gemini|deepseek|o\d)-/i.test(tag));
   const multiModel = tags.find(tag => /^\d+models$/.test(tag));
+  const model = ({ "deepseek-flash": "DeepSeek Flash", "gpt-6.1-sol": "GPT-6.1 Sol" })[modelId]
+    || modelId || (multiModel ? quantity(parseInt(multiModel, 10), "модель", "модели", "моделей")
+      : algorithm ? "Без модели" : files["model_details.json"] ? "Не указана" : "");
   let scenario = "Сравнение дележей";
-  if (folder === "scaling_no_ef") scenario = "Матрицы без EF";
+  if (summary || tags.includes("no-ef")) scenario = "Зависть неизбежна";
   else if (tags.includes("no-efx")) scenario = "Контрпримеры для EFX";
-  else if (tags.includes("no-ef")) scenario = "Матрицы без EF";
-  else if (archive) scenario = algorithm ? "Архив алгоритмов" : "Архив модели";
-  else if (algorithm) scenario = range ? "Масштабирование" : "Базовые алгоритмы";
-  else if (tags.includes("combined")) scenario = "Обязанности с повторами";
-  else if (tags.includes("free-check")) scenario = "С самопроверкой";
-  else if (tags.includes("free")) scenario = "Без заданной метрики";
+  else if (id === pilotRun) scenario = "Пилот с четырьмя инструкциями";
+  else if (id === combinedChores) scenario = "Обязанности · самопроверка";
+  else if (tags.includes("free-check")) scenario = "Самопроверка";
+  else if (tags.includes("free")) scenario = "Без указания метрики";
   else if (tags.includes("ef1-welfare")) scenario = "EF1 и общая польза";
   else if (tags.includes("4prompts")) scenario = "Четыре инструкции";
+  else if (heuristicRuns.has(match?.[10]) || id === "runs/legacy_3x6_100matrices_algorithms") {
+    scenario = "Эвристика и точное решение";
+  } else if (algorithm) scenario = range ? "Алгоритмы на разных размерах" : "Сравнение алгоритмов";
+  else if (archive) scenario = folder.startsWith("model_") ? "Модель и пять алгоритмов" : "Модель и эвристика";
   const time = match ? `${match[4]}-${match[5]}-${match[6]}T${match[7]}:${match[8]}:${match[9]}Z` : "";
-  return {
-    scenario, size, time,
-    model: model || (multiModel ? quantity(parseInt(multiModel, 10), "модель", "модели", "моделей")
-      : algorithm || folder === "scaling_no_ef" ? "Без модели"
-      : files["model_details.json"] ? "Не указана" : ""),
-    matrices: count ? Number(count) : null,
+  const legacyCounts = {
+    "runs/legacy_3x6_reports/algorithms_3x6_n20": 100,
+    "runs/legacy_3x6_reports/model_gpt-6.1-sol": 25,
+    "runs/e1_10sizes-3x6-to-10x50_1000matrices_algorithms_20261124T192208_aaf8ee2b/scaling_no_ef": 200,
   };
+  const matrices = count ? Number(count) : legacyCounts[id] ?? null;
+  const scope = range ? quantity(Number(range[1]), "размер", "размера", "размеров") : size;
+  const summaryOnly = !files[scoresFile(files)];
+  const title = (archive ? "Архив · " : summaryOnly ? "Сводка · " : "") + scenario;
+  const label = [algorithm ? "" : model,
+    title, matrices && quantity(matrices, "матрица", "матрицы", "матриц"), scope].filter(Boolean).join(" · ");
+  return { scenario, title, label, model, size, matrices, time };
+}
+
+function numberMatchingRuns(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (!groups.has(run.label)) groups.set(run.label, []);
+    groups.get(run.label).push(run);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => (a.localTime?.timestamp ?? 0) - (b.localTime?.timestamp ?? 0)
+      || compareNames(a.id, b.id));
+    group.forEach((run, i) => {
+      const title = run.title + " №" + (i + 1);
+      run.label = run.label.replace(run.title, title);
+      run.title = title;
+    });
+  }
+}
+
+function datedRunLabel(run) {
+  const time = run.localTime;
+  return run.label + (time ? " · " + time.date + " " + time.clock + " МСК" : "");
 }
 
 function localArchiveTime(time) {
@@ -427,7 +441,7 @@ async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     const [, , filename] = match;
     if (!fileTypes.test(filename)) continue;
     const id = path.slice(0, -filename.length - 1);
-    if (!folders.has(id)) folders.set(id, { id, label: runTitle(id), files: {}, versions: [] });
+    if (!folders.has(id)) folders.set(id, { id, files: {}, versions: [] });
     const folder = folders.get(id);
     folder.files[filename] = blob;
     folder.versions.push(sha ? path + ":" + sha : path);
@@ -448,8 +462,8 @@ async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
       run.time = manifest?.started_at_utc || "";
     }
     run.localTime = localArchiveTime(run.time);
-    if (run.localTime) run.label += " · " + run.localTime.date + " " + run.localTime.clock + " МСК";
   }));
+  numberMatchingRuns(runs);
   return runs;
 }
 
@@ -1011,7 +1025,7 @@ async function selectRun(run) {
   if (!run) return;
   setRunLink(get("compare-run"), run.id, "compare.html");
   document.title = run.label + " — E1";
-  get("active-run-title").textContent = run.label;
+  get("active-run-title").textContent = datedRunLabel(run);
   get("selection").textContent = "Загрузка результатов…";
 
   const { files } = run;
@@ -1061,9 +1075,9 @@ function archiveRow(run) {
   row.dataset.run = run.id;
   const scenario = element("th");
   scenario.scope = "row";
-  const link = element("a", run.scenario, "run-link");
+  const link = element("a", run.title, "run-link");
   setRunLink(link, run.id, "run.html");
-  link.setAttribute("aria-label", run.scenario + " · " + run.label);
+  link.setAttribute("aria-label", run.label);
   scenario.append(pairCheckbox(run), link);
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
@@ -1113,7 +1127,7 @@ function showArchive() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const matching = runs.filter(run => {
     const day = run.localTime?.day || "";
-    const fields = [run.id, run.label, run.scenario, run.model, run.size, run.matrices, day];
+    const fields = [run.id, run.label, run.title, run.scenario, run.model, run.size, run.matrices, day];
     if (day) fields.push(run.localTime.date, run.localTime.clock);
     const haystack = normalize(fields.join(" "));
     return words.every(word => haystack.includes(word))

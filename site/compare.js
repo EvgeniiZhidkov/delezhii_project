@@ -5,7 +5,7 @@ const pickedRuns = new Set();
 function pairCheckbox(run) {
   const box = element("input", undefined, "pick-run");
   box.type = "checkbox";
-  box.setAttribute("aria-label", "Сравнить · " + run.scenario + " · " + run.label);
+  box.setAttribute("aria-label", "Сравнить · " + run.label);
   return box;
 }
 
@@ -89,9 +89,7 @@ function showComparisonOptions(runs) {
   comparisonRuns = [...runs].sort(compareArchiveRuns);
   const choices = comparisonRuns.map(run => {
     const source = run.id.startsWith("local:") ? "С компьютера · " : "";
-    const time = run.localTime ? run.localTime.date + " " + run.localTime.clock + " МСК · " : "";
-    const label = run.localTime ? run.label.split(" · " + run.localTime.date)[0] : run.label;
-    return [run.id, source + time + label + (label.toLowerCase().includes(run.scenario.toLowerCase()) ? "" : " · " + run.scenario)];
+    return [run.id, source + run.label];
   });
   const query = new URLSearchParams(location.search);
   for (const side of pairSides) {
@@ -153,7 +151,7 @@ async function loadComparison() {
     const link = get("open-" + side);
     get("method-" + side).parentElement.hidden = true;
     link.hidden = !selected[i];
-    get("info-" + side).textContent = selected[i]?.label || "";
+    get("info-" + side).textContent = selected[i] ? datedRunLabel(selected[i]) : "";
     if (selected[i]) {
       link.removeAttribute("target");
       link.removeAttribute("rel");
