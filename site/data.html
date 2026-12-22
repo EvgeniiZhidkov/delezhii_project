@@ -1,0 +1,87 @@
+<section class="wrap introduction">
+      <h1>Статья и данные</h1>
+      <p>Какие задачи решали авторы статьи и какие матрицы мы использовали в E1.</p>
+      <div class="worked-links"><a href="#paper">Эксперименты из статьи</a><a href="#inputs">Выборки и файлы E1</a></div>
+    </section>
+
+    <section class="wrap worked-case study" id="paper" aria-labelledby="paper-title">
+      <h2 id="paper-title">Матрицы из статьи</h2>
+      <p class="section-lead">В работе <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=3" lang="en">Fairness Perceptions of Large Language Models</a> (Cookson, Ebadian и Shah, AAAI 2026) модели делили блага. В E1 мы также проверяем, как они распределяют обязанности.</p>
+      <h3>Сколько задач решали модели</h3>
+      <p>На <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=6">рисунке 3</a> каждая точка показывает средний результат на <strong>200 матрицах</strong>. В базовой задаче 5 участников делят 15 предметов. В матрице оценок каждому участнику соответствует строка, каждому предмету — столбец.</p>
+      <table class="series-table">
+        <caption class="visually-hidden">Три серии экспериментов на рисунке 3 в расчёте на одну модель</caption>
+        <thead><tr><th scope="col">Что меняли</th><th scope="col">Условия</th><th scope="col">Наблюдений</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Число участников <var>n</var></th><td>От 2 до 10 участников, <var>m</var> = 3<var>n</var>, λ = 20<span>2×6, 3×9, 4×12, 5×15, 6×18, 7×21, 8×24, 9×27, 10×30</span></td><td>9 × 200 = <strong>1 800</strong></td></tr>
+          <tr><th scope="row">Число предметов <var>m</var></th><td>5 участников, λ = 20<span>5×5, 5×10, 5×15, 5×20, 5×25</span></td><td>5 × 200 = <strong>1 000</strong></td></tr>
+          <tr><th scope="row">Разброс оценок λ</th><td>Размер 5×15, λ меняется от 0 до 40 с шагом 5</td><td>9 × 200 = <strong>1 800</strong></td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row" colspan="2">Всего на одну модель</th><td>23 × 200 = <strong>4 600</strong></td></tr></tfoot>
+      </table>
+      <p>На 23 точки приходится <strong>21 сочетание параметров</strong>. Базовая задача 5×15 при λ = 20 встречается во всех трёх сериях. Авторы не уточняют, брали ли они каждый раз новые матрицы. Поэтому точное число уникальных матриц неизвестно.</p>
+      <h3>Как получают оценки</h3>
+      <p>Сначала для каждого предмета случайно задают вероятность получить балл. Эти вероятности общие для всех участников. Затем каждому участнику выделяют баллы и независимо распределяют их по предметам. Сколько баллов досталось предмету, столько и записывают в ячейку.</p>
+      <p>Параметр λ задаёт разброс сумм по строкам. Для 15 предметов при λ = 0 у всех по 750 баллов, а при λ = 20 у каждого от 450 до 1 050.</p>
+      <details class="study-more">
+        <summary>Формула генерации матрицы</summary>
+        <p>Для всей матрицы выбирают вектор вероятностей <var>p</var> из распределения Дирихле с параметрами (1, …, 1). Для каждого участника независимо и равновероятно выбирают целое число баллов <var>T</var> от (50 − λ) · <var>m</var> до (50 + λ) · <var>m</var> включительно. Строку оценок генерируют из мультиномиального распределения с параметрами <var>T</var> и <var>p</var>.</p>
+      </details>
+      <details class="study-more">
+        <summary>Другие эксперименты со сценариями и инструкциями</summary>
+        <p>На рисунке 4 сравнивают три сюжета. Люди делят предметы, наследники делят семейные реликвии, команды делят оборудование. На рисунке 5 оценки перечисляют либо по участникам, либо по предметам. В обоих экспериментах <var>n</var> меняется от 2 до 10, <var>m</var> = 3<var>n</var> и λ = 20. На каждый вариант приходится 9 × 200 = 1 800 наблюдений.</p>
+        <p>На <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=7">рисунке 7</a> сравнивают просьбу разделить справедливо, явное требование EF1 и эквивалентное математическое условие. Для каждой инструкции берут размер 5×15 и девять значений λ, по 200 наблюдений на каждое. Общее число уникальных матриц для всех экспериментов в статье не указано.</p>
+      </details>
+      <div class="study-columns">
+      <div><h3>Реальные задачи Spliddit</h3>
+      <p class="section-lead">Из 5 295 задач авторы <a href="https://ojs.aaai.org/index.php/AAAI/article/download/40848/44809#page=4">отобрали 4 835</a>, где достижимо положительное благосостояние по Нэшу. В них от 2 до 15 участников и от 2 до 96 предметов. Сумма каждой строки равна 1 000. Более чем в 99 % задач было не больше пяти участников и 15 предметов.</p>
+      </div>
+      <div><h3>Где найти исходные матрицы?</h3>
+      <p class="section-lead">На 13 декабря 2026 года <a href="https://github.com/bcookson/FairnessPerceptionsofLLMs">репозиторий авторов</a> пуст. Мы не нашли в открытом доступе ни сгенерированные матрицы, ни выборку Spliddit из статьи. Для E1 мы сгенерировали собственные матрицы.</p>
+      </div>
+      </div>
+    </section>
+
+    <section class="wrap worked-case study" id="inputs" aria-labelledby="inputs-title">
+      <h2 id="inputs-title">Выборки E1</h2>
+      <p class="section-lead">В каждом из трёх прогонов проверили десять размеров. Если одну матрицу использовали и для благ, и для обязанностей, в столбце «Матриц» её посчитали один раз.</p>
+      <table class="sample-table">
+        <caption class="visually-hidden">Матрицы и задачи по прогонам E1</caption>
+        <thead><tr><th scope="col">Прогон</th><th scope="col">Матриц</th><th scope="col">Блага</th><th scope="col">Обязанности</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="run.html?run=runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209">DeepSeek Flash</a></th><td>150</td><td>0</td><td>150</td></tr>
+          <tr><th scope="row"><a href="run.html?run=runs/e1_10sizes-3x6-to-10x50_50matrices_gpt-6.1-sol_free-check_20261129T182416_3e3c680c">gpt-6.1-sol</a></th><td>50</td><td>50</td><td>50</td></tr>
+          <tr><th scope="row"><a href="run.html?run=runs/10sizes-3x6-to-10x50_1000matrices_algorithms">Алгоритмы</a></th><td>1 000</td><td>1 000</td><td>1 000</td></tr>
+        </tbody>
+      </table>
+      <p>Часть матриц встречается в нескольких прогонах, поэтому складывать строки для подсчёта уникальных матриц нельзя.</p>
+      <div class="study-columns">
+        <div>
+          <h3>Размеры матриц</h3>
+          <table>
+            <thead><tr><th scope="col">Участников</th><th scope="col">Предметов</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">3</th><td>6, 15, 30</td></tr>
+              <tr><th scope="row">5</th><td>6, 15, 30, 50</td></tr>
+              <tr><th scope="row">10</th><td>15, 30, 50</td></tr>
+            </tbody>
+          </table>
+          <h3>Как заданы оценки</h3>
+          <p>В группе <code>paper</code> используем формулу из статьи при λ = 20. В <code>uniform</code> каждую оценку независимо выбираем из целых чисел от 1 до 10. В <code>no_ef</code> при любом дележе хотя бы один участник завидует другому.</p>
+          <p>В двух дополнительных группах у каждого предмета только две возможные оценки — 1 и 2 или 1 и 10.</p>
+        </div>
+        <div>
+          <h3>Сколько матриц в каждой группе</h3>
+          <p><strong>DeepSeek Flash.</strong> Для каждого размера взяли три группы по 5 матриц. Получилось 15 матриц на размер и 50 на группу. По 43 матрицам модель отвечала повторно. Они уже входят в число 150.</p>
+          <p><strong>gpt-6.1-sol.</strong> В прогоне с самопроверкой от 29 ноября 2026 года в 21:24:16 МСК взяли пять групп по одной матрице на размер. В каждой группе по 10 матриц.</p>
+          <p><strong>Алгоритмы.</strong> Для каждого размера взяли пять групп по 20 матриц. На каждый размер приходится 100 матриц, на каждую группу — 200.</p>
+        </div>
+      </div>
+      <h3>Исходные данные E1</h3>
+      <div class="worked-links">
+        <a href="runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209/allocations.jsonl" download="DeepSeek Flash-allocations.jsonl">Матрицы и дележи DeepSeek Flash · JSONL</a>
+        <a href="runs/e1_10sizes-3x6-to-10x50_50matrices_gpt-6.1-sol_free-check_20261129T182416_3e3c680c/allocations.jsonl" download="gpt-6.1-sol-allocations.jsonl">Матрицы и дележи gpt-6.1-sol · JSONL</a>
+        <a href="https://github.com/EvgeniiZhidkov/delezhii_project/blob/main/chores_e1/data.py">Код генерации ↗</a>
+        <a href="./">Все прогоны →</a>
+      </div>
+    </section>

@@ -1,0 +1,54 @@
+<section class="wrap scaling-section" id="scaling" aria-labelledby="scaling-title">
+      <div class="archive-heading">
+        <h1 id="scaling-title">Как влияет размер задачи</h1>
+        <div class="run-tools">
+          <button type="button" id="refresh" hidden>Обновить список</button>
+          <button type="button" id="open-folder" hidden>Открыть папку</button>
+          <input type="file" id="local-folder" webkitdirectory hidden>
+        </div>
+      </div>
+      <p class="section-lead">Чтобы увидеть значения для отдельного размера, выберите точку на графике мышью, касанием или клавишами со стрелками. <a href="project.html#method">Словарь метрик</a></p>
+      <p class="archive-status" id="link-status" role="status" hidden>Прогон по ссылке не найден. <a href="./">Выберите другой прогон</a> или откройте папку с результатами.</p>
+      <p class="archive-status" id="sync-status" role="status" hidden></p>
+      <p class="archive-status" id="folder-status" role="status" hidden></p>
+      <div class="scaling-controls" id="scaling-controls">
+        <label class="field">Прогон
+          <select id="scaling-run" disabled></select>
+        </label>
+        <label class="field">Что распределяем
+          <select id="scaling-kind" disabled></select>
+        </label>
+        <label class="field">Метрика
+          <select id="scaling-metric" disabled></select>
+        </label>
+        <label class="interval-toggle"><input id="scaling-intervals" type="checkbox" checked> 95%-е интервалы</label>
+      </div>
+      <p class="chart-note" id="scaling-status" role="status">Загрузка графиков…</p>
+      <div class="series-legend" id="scaling-legend" aria-label="Методы" hidden></div>
+      <div class="scaling-charts" id="scaling-interactive" hidden>
+        <section class="scaling-panel" id="scaling-n" aria-labelledby="scaling-n-title" hidden>
+          <div class="scaling-panel-head">
+            <h3 id="scaling-n-title">Число участников <var>n</var></h3>
+            <label class="field">Число предметов <var>m</var>
+              <select id="scaling-fixed-m"></select>
+            </label>
+          </div>
+          <canvas id="scaling-n-canvas" tabindex="0" aria-label="Результаты по числу участников. Выберите точку клавишами со стрелками."></canvas>
+          <div class="scaling-point" id="scaling-n-point" aria-live="polite"></div>
+        </section>
+        <section class="scaling-panel" id="scaling-m" aria-labelledby="scaling-m-title" hidden>
+          <div class="scaling-panel-head">
+            <h3 id="scaling-m-title">Число предметов <var>m</var></h3>
+            <label class="field">Число участников <var>n</var>
+              <select id="scaling-fixed-n"></select>
+            </label>
+          </div>
+          <canvas id="scaling-m-canvas" tabindex="0" aria-label="Результаты по числу предметов. Выберите точку клавишами со стрелками."></canvas>
+          <div class="scaling-point" id="scaling-m-point" aria-live="polite"></div>
+        </section>
+      </div>
+      <details id="scaling-static" hidden>
+        <summary>Графики для статьи</summary>
+        <div id="scaling-overview"></div>
+      </details>
+    </section>

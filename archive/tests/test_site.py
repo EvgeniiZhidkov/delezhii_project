@@ -44,24 +44,50 @@ class DashboardTests(unittest.TestCase):
         html = (self.output / "index.html").read_text(encoding="utf-8")
 
         self.assertIn(f'src="app-{revision}.js" data-results="data-{revision}.json"', html)
-        self.assertIn(f'src="scaling-{revision}.js"', html)
+        for name in ("run.html", "scaling.html"):
+            self.assertIn(f'src="scaling-{revision}.js"', (self.output / name).read_text())
         self.assertIn(f'href="style-{revision}.css"', html)
         self.assertEqual((self.output / f"app-{revision}.js").read_bytes(), script)
         self.assertEqual((self.output / f"scaling-{revision}.js").read_bytes(), scaling)
         self.assertEqual((self.output / f"style-{revision}.css").read_bytes(), stylesheet)
         self.assertEqual((self.output / f"data-{revision}.json").read_bytes(), payload)
 
-    def test_examples_are_independent_of_the_run_catalogue(self):
-        runs = (self.output / "index.html").read_text()
-        examples = (self.output / "examples.html").read_text()
-        self.assertIn('href="examples.html#paper"', runs)
-        self.assertNotIn('id="example-toggle"', runs)
-        self.assertIn('id="example-toggle"', examples)
-        self.assertIn('id="paper"', examples)
-        self.assertNotIn('data-results=', examples)
-        self.assertIn('Число предметов <var>m</var>', runs)
-        for filename in ("app.js", "scaling.js", "index.html", "examples.html"):
+    def test_sections_have_dedicated_pages(self):
+        sections = {
+            "index": "archive-rows", "run": "run-results", "project": "method",
+            "examples": "example-toggle", "data": "paper", "scaling": "scaling-run",
+        }
+        for page, section in sections.items():
+            with self.subTest(page=page):
+                html = (self.output / f"{page}.html").read_text()
+                self.assertEqual(html.count("<h1"), 1)
+                self.assertEqual(html.count('aria-current="page"'), 1)
+                for other, marker in sections.items():
+                    self.assertEqual(f'id="{marker}"' in html, page == other)
+                self.assertEqual('data-results=' in html, page in {"index", "run", "scaling"})
+                if page in {"run", "scaling"}:
+                    self.assertIn('href="project.html#method"', html)
+                self.assertNotIn("EFX+", html)
+        self.assertIn('Число предметов <var>m</var>', (self.output / "scaling.html").read_text())
+        self.assertIn('id="experiment"', (self.output / "project.html").read_text())
+        for filename in ("app.js", "scaling.js"):
             self.assertNotIn("EFX+", (self.output / filename).read_text())
+
+    def test_page_links_and_anchors_resolve(self):
+        import re
+        from urllib.parse import urlsplit
+        for path in self.output.glob("*.html"):
+            html = path.read_text()
+            for href in re.findall(r'(?:href|src)="([^"]+)"', html):
+                link = urlsplit(href)
+                if link.scheme:
+                    continue
+                target = self.output / link.path if link.path else path
+                if target.is_dir():
+                    target /= "index.html"
+                self.assertTrue(target.is_file(), f"{path.name} -> {href}")
+                if link.fragment:
+                    self.assertIn(f'id="{link.fragment}"', target.read_text())
 
     def test_fallback_excludes_journals_and_source_snapshots(self):
         self.assertFalse(list(self.output.rglob("journal.jsonl")))

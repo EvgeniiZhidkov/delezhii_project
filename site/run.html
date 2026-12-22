@@ -1,0 +1,95 @@
+<section class="wrap run-results" aria-labelledby="run-results-title">
+      <div class="run-results-heading">
+        <h1 id="run-results-title">Результаты прогона</h1>
+        <div class="worked-links"><a href="./">К списку прогонов</a><a href="project.html#method">Словарь метрик</a></div>
+      </div>
+      <p class="archive-status" id="run-loading" role="status">Загрузка прогона…</p>
+      <p class="archive-status" id="link-status" role="status" hidden>Прогон по ссылке не найден. <a href="./">Выберите другой прогон</a> или откройте папку с результатами.</p>
+      <p class="archive-status" id="sync-status" role="status" hidden></p>
+      <p class="archive-status" id="folder-status" role="status" hidden></p>
+      <div id="run-results" hidden>
+        <p class="run-title" id="active-run-title"></p>
+        <dl class="run-stats" id="run-stats" aria-label="Сводка по прогону" hidden>
+          <div><dt id="run-size-label">Размер матрицы</dt><dd id="run-size"></dd></div>
+          <div><dt>Матриц оценок</dt><dd id="run-matrices"></dd></div>
+          <div id="run-model"><dt>Ответов модели</dt><dd id="run-answers"></dd></div>
+          <div id="run-prompts"><dt>Вариантов инструкции</dt><dd id="run-variants"></dd></div>
+        </dl>
+        <details class="study-more" id="matrix-details" hidden>
+          <summary>Матрицы по размерам и типам оценок</summary>
+          <p id="matrix-note"></p>
+          <p id="matrix-hint" hidden>Прокрутите таблицу вправо, чтобы увидеть все группы.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Состав выборки">
+            <table id="matrix-counts"></table>
+          </div>
+          <p id="matrix-groups"></p>
+        </details>
+        <div class="controls" id="filters" hidden aria-label="Фильтры сравнения">
+          <fieldset class="mode">
+            <legend>Что распределяем</legend>
+            <div class="segments">
+              <input type="radio" name="kind" value="goods" id="goods" checked>
+              <label for="goods">Блага</label>
+              <input type="radio" name="kind" value="chores" id="chores">
+              <label for="chores">Обязанности</label>
+            </div>
+          </fieldset>
+          <div class="field" id="size-field">Участники × предметы
+            <details class="facet" id="size"><summary>Все размеры</summary><div class="facet-options"></div></details>
+          </div>
+          <div class="field" id="group-field">Как заданы оценки
+            <details class="facet" id="group"><summary>Все типы оценок</summary><div class="facet-options"></div></details>
+          </div>
+          <div class="field" id="method-field">Модели и алгоритмы
+            <details class="facet" id="methods"><summary>Все методы</summary><div class="facet-options"></div></details>
+          </div>
+          <button type="button" id="reset-results">Сбросить фильтры</button>
+        </div>
+        <p class="selection" id="selection" role="status"></p>
+        <button type="button" id="retry-run" hidden>Повторить загрузку</button>
+
+        <div id="charts">
+          <div id="interactive" hidden>
+            <div class="chart-heading">
+              <div class="chart-options">
+                <label>Метрика для столбчатых графиков
+                  <select id="rate" aria-describedby="rate-description">
+                    <option value="ef1">До одного удаления (EF1)</option>
+                    <option value="sd_ef1">По порядку предпочтений (SD-EF1)</option>
+                    <option value="efx">Любое удаление (EFX)</option>
+                    <option value="efx_sd_ef1">EFX и SD-EF1 вместе</option>
+                    <option value="all_fair">EF1, EFX и SD-EF1 вместе</option>
+                    <option value="po">Парето-оптимальность (PO)</option>
+                  </select>
+                </label>
+                <label><input type="checkbox" id="extended"> Дополнительные оси радаров</label>
+                <label><input type="checkbox" id="reference"> Показать результат EF1-opt</label>
+              </div>
+            </div>
+            <p class="chart-note" id="rate-description"></p>
+            <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
+              <h2 id="model-title">Модель</h2>
+              <details class="prompt-panel" id="model-prompts" hidden>
+                <summary>Инструкция для модели</summary>
+                <label class="field" id="prompt-control">Вариант инструкции
+                  <select id="prompt-choice"></select>
+                </label>
+                <p class="chart-note" id="prompt-caption"></p>
+                <pre id="prompt-text" tabindex="0"></pre>
+              </details>
+              <div id="model-plots"></div>
+            </section>
+            <section class="method-results" id="algorithm-results" aria-labelledby="algorithm-title" hidden>
+              <h2 id="algorithm-title">Алгоритмы</h2>
+              <div id="algorithm-plots"></div>
+            </section>
+          </div>
+          <div id="report" hidden></div>
+          <div class="downloads" id="downloads" aria-label="Файлы прогона"></div>
+        </div>
+      </div>
+      <div class="run-tools" id="reopen" hidden>
+        <button type="button" id="open-folder" hidden>Открыть папку</button>
+        <input type="file" id="local-folder" webkitdirectory hidden>
+      </div>
+    </section>

@@ -1,9 +1,5 @@
 "use strict";
 
-if (["#example", "#worked-case", "#intro-title", "#worked-model", "#worked-round-robin"].includes(location.hash)) {
-  location.replace("examples.html" + location.hash);
-}
-
 const metrics = {
   prop_alpha: { label: "PROP", name: "Пропорциональная доля" },
   ef_alpha: { label: "EF", name: "Отсутствие зависти" },
@@ -28,7 +24,7 @@ const rateLabel = value => value === null ? "н/д" : percent.format(value);
 const archiveFilters = get("archive-filters");
 const archiveRows = get("archive-rows");
 const archiveSort = [...document.querySelectorAll(".archive-table th[data-sort]")];
-const archiveFields = archiveFilters.elements;
+const archiveFields = archiveFilters?.elements;
 const refresh = get("refresh");
 const syncStatus = get("sync-status");
 const folderInput = get("local-folder");
@@ -536,10 +532,12 @@ function scalingCounts(rows) {
   ]));
 }
 
-new ResizeObserver(([entry]) => {
-  const box = entry.target;
-  get("matrix-hint").hidden = box.scrollWidth <= box.clientWidth;
-}).observe(get("matrix-counts").parentElement);
+if (page === "run") {
+  new ResizeObserver(([entry]) => {
+    const box = entry.target;
+    get("matrix-hint").hidden = box.scrollWidth <= box.clientWidth;
+  }).observe(get("matrix-counts").parentElement);
+}
 
 function showMatrixCounts(rows, scaling, noEfx) {
   const table = get("matrix-counts");
@@ -673,7 +671,21 @@ let remoteRuns = [];
 let localRuns = [];
 let localLoad = 0;
 let linkedRun = new URLSearchParams(location.search).get("run");
-let chosenRun;
+// Only the same-origin tab that opened a local report can supply its files.
+window.getLocalRuns = () => localRuns;
+if (linkedRun?.startsWith("local:") && window.opener) {
+  try {
+    const source = window.opener.getLocalRuns?.() || [];
+    // Each tab owns its object URLs so the archive can open another folder.
+    localRuns = source.map(run => ({
+      ...run,
+      files: Object.fromEntries(Object.entries(run.localFiles).map(([name, file]) =>
+        [name, URL.createObjectURL(file)])),
+    }));
+  } catch {
+    // The source tab navigated away. Offer to reopen the folder.
+  }
+}
 let archiveLoaded = false;
 let archiveSortKey = "time";
 let archiveSortDirection = "descending";
@@ -686,9 +698,9 @@ let loadId = 0;
 let revision;
 let syncing = false;
 
-const archiveFacets = Object.fromEntries(["scenario", "model", "size"]
+const archiveFacets = archiveFilters && Object.fromEntries(["scenario", "model", "size"]
   .map(key => [key, createFacet("archive-" + key, showArchive)]));
-const resultFacets = Object.fromEntries(["size", "group", "methods"]
+const resultFacets = rate && Object.fromEntries(["size", "group", "methods"]
   .map(key => [key, createFacet(key, renderInteractive)]));
 const resetFacets = facets => Object.values(facets).forEach(facet => facet.reset());
 const hasFacetSelection = facets => Object.values(facets).some(facet => facet.restricted());
@@ -929,8 +941,7 @@ function renderReports({ scaling, noEfx }, files, hasResults) {
     if ([...groupBy(scaling, row => row.kind).values()].some(rows =>
       scalingSlices(rows, "n_agents", "n_items").size || scalingSlices(rows, "n_items", "n_agents").size)) {
       const link = element("a", "Открыть интерактивные графики", "chart-note");
-      link.href = "#scaling";
-      link.addEventListener("click", () => scalingExplorer.selectRun(runId));
+      setRunLink(link, runId, "scaling.html");
       report.append(link);
     }
     if (runId !== scalingRun && runId !== "local:" + scalingRun) {
@@ -989,6 +1000,7 @@ async function selectRun(run) {
   get("downloads").replaceChildren();
   observer.disconnect();
   if (!run) return;
+  document.title = run.label + " — E1";
   get("active-run-title").textContent = run.label;
   get("selection").textContent = "Загрузка результатов…";
 
@@ -1027,11 +1039,15 @@ async function selectRun(run) {
   }
 }
 
-function runURL(id) {
-  const url = new URL(location.href);
+function setRunLink(link, id, file) {
+  const url = new URL(file, location.href);
   url.searchParams.set("run", id);
-  url.hash = "run-results";
-  return url;
+  link.href = url;
+  // A local file URL belongs to the tab that opened the folder.
+  if (id.startsWith("local:")) {
+    link.target = "_blank";
+    link.rel = "opener";
+  }
 }
 
 function archiveRow(run) {
@@ -1040,9 +1056,8 @@ function archiveRow(run) {
   const scenario = element("th");
   scenario.scope = "row";
   const link = element("a", run.scenario, "run-link");
-  link.href = runURL(run.id);
+  setRunLink(link, run.id, "run.html");
   link.setAttribute("aria-label", run.scenario + " · " + run.label);
-  if (run.id === chosenRun) link.setAttribute("aria-current", "true");
   scenario.append(link);
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
@@ -1119,27 +1134,30 @@ function showArchive() {
   archiveRows.replaceChildren(...matching.map(archiveRow));
 }
 
-function showRuns(preferred = chosenRun) {
+function showRuns() {
   const runs = [...localRuns, ...remoteRuns];
   archiveLoaded = true;
-  archiveFilters.hidden = !runs.length;
-  for (const [key, facet] of Object.entries(archiveFacets)) {
-    const values = [...new Set(runs.map(run => run[key]).filter(Boolean))].sort(compareNames);
-    facet.fill(values.map(value => [value, value]));
+  if (page === "index") {
+    archiveFilters.hidden = !runs.length;
+    for (const [key, facet] of Object.entries(archiveFacets)) {
+      const values = [...new Set(runs.map(run => run[key]).filter(Boolean))].sort(compareNames);
+      facet.fill(values.map(value => [value, value]));
+    }
+    showArchive();
+    return;
   }
   const requested = runs.find(run => run.id === linkedRun);
-  const run = linkedRun ? requested : runs.find(run => run.id === preferred)
-    || runs.find(run => run.id === pilotRun) || runs[0];
-  if (requested) linkedRun = null;
-  get("link-status").hidden = !linkedRun;
-  chosenRun = run?.id;
-  showArchive();
-  scalingExplorer.setRuns([...remoteRuns, ...localRuns]);
-  showScalingOverview();
-  selectRun(run);
-  if (requested && location.hash === "#run-results") {
-    requestAnimationFrame(() => get("run-results").scrollIntoView());
+  if (page === "scaling") {
+    const missing = linkedRun && !requested?.files["scaling_summary.csv"];
+    get("link-status").hidden = !missing;
+    scalingExplorer.setRuns(runs, linkedRun);
+    showScalingOverview();
+    return;
   }
+  get("run-loading").hidden = true;
+  get("link-status").hidden = Boolean(requested);
+  get("reopen").hidden = Boolean(requested);
+  selectRun(requested);
 }
 
 async function openLocalRuns() {
@@ -1149,11 +1167,12 @@ async function openLocalRuns() {
     return { path: relative.startsWith("runs/") ? relative : "runs/" + relative, file };
   });
   folderInput.value = "";
-  const list = (await catalog(blobs, ({ file }) => URL.createObjectURL(file))).map(run => ({
-    ...run,
-    id: "local:" + run.id,
-    version: Object.values(run.files)[0],
-  }));
+  const fileByPath = new Map(blobs.map(blob => [blob.path, blob.file]));
+  const list = (await catalog(blobs, ({ file }) => URL.createObjectURL(file))).map(run => {
+    const localFiles = Object.fromEntries(Object.keys(run.files).map(name =>
+      [name, fileByPath.get(run.id + "/" + name)]));
+    return { ...run, id: "local:" + run.id, localFiles, version: Object.values(run.files)[0] };
+  });
   if (id !== localLoad) {
     for (const run of list) Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
     return;
@@ -1165,9 +1184,23 @@ async function openLocalRuns() {
   }
   const previous = localRuns;
   localRuns = list;
-  linkedRun = null;
+  if (page !== "index") {
+    const match = list.find(run => run.id === linkedRun);
+    const chosen = match || (page === "run" && list.length === 1 ? list[0] : null);
+    if (!chosen && page === "run") {
+      folderStatus.textContent = "Выберите папку одного прогона.";
+      localRuns = previous;
+      for (const run of list) Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
+      return;
+    }
+    linkedRun = chosen?.id || list.find(run => run.files["scaling_summary.csv"])?.id;
+    const url = new URL(location.href);
+    if (linkedRun) url.searchParams.set("run", linkedRun);
+    else url.searchParams.delete("run");
+    history.replaceState(null, "", url);
+  }
   folderStatus.textContent = "Из папки загружено " + quantity(list.length, "прогон", "прогона", "прогонов") + ".";
-  showRuns(localRuns[0].id);
+  showRuns();
   for (const run of previous) {
     Object.values(run.files).forEach(url => URL.revokeObjectURL(url));
   }
@@ -1176,7 +1209,7 @@ async function openLocalRuns() {
 async function syncRuns(announce = false) {
   if (syncing) return;
   syncing = true;
-  refresh.disabled = true;
+  if (refresh) refresh.disabled = true;
   if (announce) {
     syncStatus.textContent = "Обновление списка с GitHub…";
     syncStatus.hidden = false;
@@ -1201,76 +1234,76 @@ async function syncRuns(announce = false) {
       ? "Не удалось обновить список с GitHub. Показываем сохранённые прогоны."
       : "Не удалось обновить список с GitHub.";
     syncStatus.hidden = false;
-    get("link-status").hidden = !linkedRun;
   } finally {
     syncing = false;
-    refresh.disabled = false;
+    if (refresh) refresh.disabled = false;
   }
 }
 
-const scalingExplorer = new ScalingExplorer(loadScalingRows, scalingRun);
-
-for (const control of [get("reference"), ...kindControls]) {
-  control.addEventListener("change", renderInteractive);
-}
-get("reset-results").addEventListener("click", () => {
-  resetFacets(resultFacets);
-  renderInteractive();
-});
-get("extended").addEventListener("change", () => {
-  for (const name of ["model", "algorithm"]) {
-    const details = Array.from(get(name + "-plots").children).find(node => node.className === "radar-details");
-    if (details) details.open = true;
-  }
-  renderInteractive();
-});
-rate.addEventListener("change", () => {
-  showRateDescription(visibleKind);
-  for (const [name, entries] of Object.entries(visible)) {
-    const title = get(name + "-bar-title");
-    if (title) title.textContent = rateTitles[rate.value];
-    get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
-  }
-});
-promptChoice.addEventListener("change", showPrompt);
-archiveFilters.addEventListener("submit", event => event.preventDefault());
-archiveFilters.addEventListener("input", event => {
-  if (!event.target.closest(".facet")) showArchive();
-});
-archiveFilters.addEventListener("reset", () => requestAnimationFrame(() => {
-  resetFacets(archiveFacets);
-  showArchive();
-}));
-for (const header of archiveSort) {
-  header.querySelector("button").addEventListener("click", () => {
-    const key = header.dataset.sort;
-    archiveSortDirection = key === archiveSortKey && archiveSortDirection === "ascending"
-      || key !== archiveSortKey && key === "time" ? "descending" : "ascending";
-    archiveSortKey = key;
-    showArchive();
+const scalingExplorer = page === "scaling" ? new ScalingExplorer(loadScalingRows, scalingRun) : null;
+if (scalingExplorer) {
+  get("scaling-run").addEventListener("change", event => {
+    linkedRun = event.target.value;
+    get("link-status").hidden = true;
+    const url = new URL(location.href);
+    url.searchParams.set("run", linkedRun);
+    history.replaceState(null, "", url);
   });
 }
-archiveRows.addEventListener("click", event => {
-  const link = event.target.closest(".run-link");
-  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const run = [...localRuns, ...remoteRuns].find(run => run.id === link.closest("tr").dataset.run);
-  if (!run) return;
-  event.preventDefault();
-  linkedRun = null;
-  get("link-status").hidden = true;
-  chosenRun = run.id;
-  history.replaceState(null, "", runURL(run.id));
-  archiveRows.querySelector("[aria-current]")?.removeAttribute("aria-current");
-  link.setAttribute("aria-current", "true");
-  selectRun(run);
-  get("run-results-title").focus({ preventScroll: true });
-  get("run-results").scrollIntoView();
-});
-get("retry-run").addEventListener("click", () => {
-  selectRun([...localRuns, ...remoteRuns].find(run => run.id === chosenRun));
-});
-refresh.addEventListener("click", () => syncRuns(true));
-refresh.hidden = false;
+
+if (page === "run") {
+  for (const control of [get("reference"), ...kindControls]) {
+    control.addEventListener("change", renderInteractive);
+  }
+  get("reset-results").addEventListener("click", () => {
+    resetFacets(resultFacets);
+    renderInteractive();
+  });
+  get("extended").addEventListener("change", () => {
+    for (const name of ["model", "algorithm"]) {
+      const details = Array.from(get(name + "-plots").children).find(node => node.className === "radar-details");
+      if (details) details.open = true;
+    }
+    renderInteractive();
+  });
+  rate.addEventListener("change", () => {
+    showRateDescription(visibleKind);
+    for (const [name, entries] of Object.entries(visible)) {
+      const title = get(name + "-bar-title");
+      if (title) title.textContent = rateTitles[rate.value];
+      get(name + "-bars")?.replaceChildren(...bars(entries, visibleKind));
+    }
+  });
+  promptChoice.addEventListener("change", showPrompt);
+}
+if (archiveFilters) {
+  archiveFilters.addEventListener("submit", event => event.preventDefault());
+  archiveFilters.addEventListener("input", event => {
+    if (!event.target.closest(".facet")) showArchive();
+  });
+  archiveFilters.addEventListener("reset", () => requestAnimationFrame(() => {
+    resetFacets(archiveFacets);
+    showArchive();
+  }));
+  for (const header of archiveSort) {
+    header.querySelector("button").addEventListener("click", () => {
+      const key = header.dataset.sort;
+      archiveSortDirection = key === archiveSortKey && archiveSortDirection === "ascending"
+        || key !== archiveSortKey && key === "time" ? "descending" : "ascending";
+      archiveSortKey = key;
+      showArchive();
+    });
+  }
+}
+if (page === "run") {
+  get("retry-run").addEventListener("click", () => {
+    selectRun([...localRuns, ...remoteRuns].find(run => run.id === linkedRun));
+  });
+}
+if (refresh) {
+  refresh.addEventListener("click", () => syncRuns(true));
+  refresh.hidden = false;
+}
 openFolder.hidden = !("webkitdirectory" in folderInput);
 openFolder.addEventListener("click", () => folderInput.click());
 folderInput.addEventListener("change", openLocalRuns);

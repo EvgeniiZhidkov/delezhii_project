@@ -50,18 +50,20 @@ function algorithmButton(method, kind, { icon = false } = {}) {
   return button;
 }
 
-// Keep section links in sync with scrolling and direct links on either page.
-const sectionLinks = [...document.querySelectorAll('.nav-links a[href^="#"]')];
-const sections = sectionLinks.map(link => get(link.hash.slice(1)));
-function markSection() {
-  const top = document.querySelector(".site-header").offsetHeight + 48;
-  const end = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const index = end ? sections.length - 1
-    : Math.max(0, sections.findLastIndex(section => section.getBoundingClientRect().top <= top));
-  if (sectionLinks[index].getAttribute("aria-current") === "location") return;
-  for (const link of sectionLinks) link.removeAttribute("aria-current");
-  sectionLinks[index].setAttribute("aria-current", "location");
+// Keep bookmarks from the former two-page dashboard working.
+const page = document.body.dataset.page;
+function redirectBookmark() {
+  const hash = location.hash;
+  const query = new URLSearchParams(location.search);
+  if (page === "index") {
+    if (hash.startsWith("#method")) return location.replace("project.html" + hash);
+    if (hash.startsWith("#scaling")) return location.replace("scaling.html" + location.search + hash);
+    if (query.has("run")) return location.replace("run.html" + location.search);
+    if (/^#(example|worked-|intro-title)/.test(hash)) return location.replace("examples.html" + hash);
+  }
+  if ((page === "examples" || page === "index") && /^#(paper|inputs)/.test(hash)) {
+    location.replace("data.html" + hash);
+  }
 }
-window.addEventListener("scroll", markSection, { passive: true });
-window.addEventListener("resize", markSection);
-window.addEventListener("load", markSection);
+redirectBookmark();
+window.addEventListener("hashchange", redirectBookmark);
