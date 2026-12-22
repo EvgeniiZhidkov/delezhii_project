@@ -33,6 +33,18 @@ class DashboardTests(unittest.TestCase):
         for path in files:
             self.assertEqual((self.output / path).read_bytes(), (ROOT / path).read_bytes())
 
+    def test_archive_task_types(self):
+        data = json.loads((self.output / "data.json").read_bytes())
+        profiles = data["profiles"]
+        self.assertEqual(set(profiles), {str(Path(path).parent) for path in data["files"]})
+        combined = "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209"
+        self.assertEqual(profiles[combined]["kinds"], ["chores"])
+        self.assertEqual(profiles["runs/3x6_5matrices_gpt-6.1-sol_4prompts"]["kinds"], ["chores", "goods"])
+        self.assertTrue(profiles["runs/legacy_3x6_100matrices_algorithms"]["heuristic"])
+        html = (self.output / "index.html").read_text()
+        self.assertIn('id="archive-domain"', html)
+        self.assertIn('data-sort="domain"', html)
+
     def test_page_loads_assets_versioned_by_content(self):
         script = (self.output / "app.js").read_bytes()
         scaling = (self.output / "scaling.js").read_bytes()

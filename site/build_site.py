@@ -1,5 +1,6 @@
 """Package the dashboard and its fallback data for GitHub Pages."""
 import argparse
+import csv
 import hashlib
 import json
 import shutil
@@ -77,6 +78,30 @@ def fallback_files(output):
     return files
 
 
+def run_profiles(files):
+    """Index the public CSVs so the archive doesn't download every result table."""
+    profiles = {}
+    for filename in files:
+        path = Path(filename)
+        if path.name not in DATA_FILES:
+            continue
+        folder = path.parent.as_posix()
+        if path.name == "no_efx_chores.csv":
+            profiles.setdefault(folder, {"kinds": ["chores"]})
+            continue
+        if path.name == "scaling_summary.csv" and folder in profiles:
+            continue
+        kinds = set()
+        heuristic = False
+        with (ROOT / path).open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                if row.get("kind") in {"goods", "chores"}:
+                    kinds.add(row["kind"])
+                heuristic |= row.get("source") == "heuristic"
+        profiles[folder] = {"kinds": sorted(kinds), "heuristic": heuristic}
+    return profiles
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
@@ -86,7 +111,8 @@ def main():
         parser.error("--output must be a separate directory")
     output.mkdir(parents=True, exist_ok=True)
     assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css", "shared.js", "examples.js", "compare.js")}
-    payload = (json.dumps({"files": fallback_files(output)}, ensure_ascii=False) + "\n").encode("utf-8")
+    files = fallback_files(output)
+    payload = (json.dumps({"files": files, "profiles": run_profiles(files)}, ensure_ascii=False) + "\n").encode("utf-8")
     revision = hashlib.sha256(payload + b"".join(assets.values())).hexdigest()[:12]
     data_file = f"data-{revision}.json"
     (output / "data.json").write_bytes(payload)

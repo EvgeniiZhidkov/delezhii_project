@@ -272,7 +272,7 @@ class ScalingExplorer {
   setRuns(runs, requested) {
     this.runs = runs.filter(run => run.files["scaling_summary.csv"]);
     const preferred = requested || this.run.value || this.defaultRun;
-    fillSelect(this.run, this.runs.map(run => [run.id, (run.id.startsWith("local:") ? "С компьютера · " : "") + run.label]), preferred);
+    fillSelect(this.run, this.runs.map(run => [run.id, (run.id.startsWith("local:") ? "С компьютера · " : "") + datedRunLabel(run)]), preferred);
     if (requested && !this.runs.some(run => run.id === requested)) this.run.selectedIndex = -1;
     this.run.disabled = !this.runs.length;
     this.selectRun(this.run.value);

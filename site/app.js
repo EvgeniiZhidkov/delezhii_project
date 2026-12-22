@@ -327,8 +327,8 @@ const groupLabels = {
   "r=2": "Оценки 1 и 2",
   "r=5": "Оценки 1 и 5",
   "r=10": "Оценки 1 и 10",
-  no_ef: "Зависть неизбежна (no_ef)",
-  no_efx: "Контрпримеры для обязанностей (no_efx)",
+  no_ef: "No EF (no_ef)",
+  no_efx: "No EFX (no_efx)",
 };
 const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "po", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
@@ -348,12 +348,18 @@ function quantity(count, one, few, many) {
   return number.format(count) + " " + (category === "one" ? one : category === "few" ? few : many);
 }
 
-// These early exports use the same folder format as later five-method runs.
-const heuristicRuns = new Set([
-  "b685196f", "f0969aec", "5b57c766", "4ecba6e3", "54a0b25d",
-]);
+async function runProfile(id, files) {
+  const csv = files[scoresFile(files)] || files["scaling_summary.csv"];
+  if (!csv) return { kinds: ["chores"] };
+  if (!csv.file) return (await catalogueData).profiles?.[id] || {};
+  const rows = parseCsv(await csv.file.text());
+  return {
+    kinds: [...new Set(rows.map(row => row.kind))],
+    heuristic: rows.some(row => row.source === "heuristic"),
+  };
+}
 
-function archiveMetadata(id, files) {
+function archiveMetadata(id, files, { kinds = [], heuristic }) {
   const folder = id.split("/").at(-1);
   const match = runNamePattern.exec(folder);
   const shape = match?.[1] || /(?:[/_])((?:\d+sizes-)?\d+x\d+(?:-to-\d+x\d+)?)(?:_|$)/.exec(id)?.[1];
@@ -369,19 +375,19 @@ function archiveMetadata(id, files) {
   const model = ({ "deepseek-flash": "DeepSeek Flash", "gpt-6.1-sol": "GPT-6.1 Sol" })[modelId]
     || modelId || (multiModel ? quantity(parseInt(multiModel, 10), "модель", "модели", "моделей")
       : algorithm ? "Без модели" : files["model_details.json"] ? "Не указана" : "");
-  let scenario = "Сравнение дележей";
-  if (summary || tags.includes("no-ef")) scenario = "Зависть неизбежна";
-  else if (tags.includes("no-efx")) scenario = "Контрпримеры для EFX";
-  else if (id === pilotRun) scenario = "Пилот с четырьмя инструкциями";
-  else if (id === combinedChores) scenario = "Обязанности · самопроверка";
-  else if (tags.includes("free-check")) scenario = "Самопроверка";
-  else if (tags.includes("free")) scenario = "Без указания метрики";
-  else if (tags.includes("ef1-welfare")) scenario = "EF1 и общая польза";
-  else if (tags.includes("4prompts")) scenario = "Четыре инструкции";
-  else if (heuristicRuns.has(match?.[10]) || id === "runs/legacy_3x6_100matrices_algorithms") {
-    scenario = "Эвристика и точное решение";
-  } else if (algorithm) scenario = range ? "Алгоритмы на разных размерах" : "Сравнение алгоритмов";
-  else if (archive) scenario = folder.startsWith("model_") ? "Модель и пять алгоритмов" : "Модель и эвристика";
+  const goods = kinds.includes("goods");
+  const chores = kinds.includes("chores");
+  const domain = goods && chores ? "Оба" : goods ? "Блага" : chores ? "Обязанности" : "—";
+  let scenario = "Model";
+  if (summary || tags.includes("no-ef")) scenario = "No EF";
+  else if (tags.includes("no-efx")) scenario = "No EFX";
+  else if (id === combinedChores || tags.includes("free-check")) scenario = "Free + Self-check";
+  else if (tags.includes("free")) scenario = "Free";
+  else if (tags.includes("ef1-welfare")) scenario = "EF1 + Welfare";
+  else if (tags.includes("4prompts")) scenario = "Free / EF1 / PROP / Welfare";
+  else if (algorithm && heuristic) scenario = "Heuristic vs Exact";
+  else if (algorithm) scenario = range ? "Scaling" : "Baseline";
+  else if (archive) scenario = heuristic ? "Model vs Heuristic" : "Model vs Baseline";
   const time = match ? `${match[4]}-${match[5]}-${match[6]}T${match[7]}:${match[8]}:${match[9]}Z` : "";
   const legacyCounts = {
     "runs/legacy_3x6_reports/algorithms_3x6_n20": 100,
@@ -389,30 +395,10 @@ function archiveMetadata(id, files) {
     "runs/e1_10sizes-3x6-to-10x50_1000matrices_algorithms_20261124T192208_aaf8ee2b/scaling_no_ef": 200,
   };
   const matrices = count ? Number(count) : legacyCounts[id] ?? null;
-  const scope = range ? quantity(Number(range[1]), "размер", "размера", "размеров") : size;
-  const summaryOnly = !files[scoresFile(files)];
-  const title = (archive ? "Архив · " : summaryOnly ? "Сводка · " : "") + scenario;
-  const label = [algorithm ? "" : model,
-    title, matrices && quantity(matrices, "матрица", "матрицы", "матриц"), scope].filter(Boolean).join(" · ");
-  return { scenario, title, label, model, size, matrices, time };
-}
-
-function numberMatchingRuns(runs) {
-  const groups = new Map();
-  for (const run of runs) {
-    if (!groups.has(run.label)) groups.set(run.label, []);
-    groups.get(run.label).push(run);
-  }
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
-    group.sort((a, b) => (a.localTime?.timestamp ?? 0) - (b.localTime?.timestamp ?? 0)
-      || compareNames(a.id, b.id));
-    group.forEach((run, i) => {
-      const title = run.title + " №" + (i + 1);
-      run.label = run.label.replace(run.title, title);
-      run.title = title;
-    });
-  }
+  const source = archive ? "Архив" : id === pilotRun ? "Пилот" : !files[scoresFile(files)] ? "Сводка" : "";
+  const label = [scenario, algorithm ? "" : model, source,
+    matrices && quantity(matrices, "матрица", "матрицы", "матриц"), size].filter(Boolean).join(" · ");
+  return { scenario, source, label, model, domain, size, matrices, time };
 }
 
 function datedRunLabel(run) {
@@ -446,15 +432,15 @@ async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     folder.files[filename] = blob;
     folder.versions.push(sha ? path + ":" + sha : path);
   }
-  const runs = [...folders.values()].filter(({ files }) =>
+  const runs = await Promise.all([...folders.values()].filter(({ files }) =>
     files[scoresFile(files)] || files["scaling_summary.csv"] || files["no_efx_chores.csv"])
-    .map(({ files, versions, ...folder }) => ({
+    .map(async ({ files, versions, ...folder }) => ({
       ...folder,
-      ...archiveMetadata(folder.id, files),
+      ...archiveMetadata(folder.id, files, await runProfile(folder.id, files)),
       files: Object.fromEntries(Object.entries(files).map(([name, blob]) => [name, fileURL(blob)])),
       version: versions.sort().join("\n"),
-    }))
-    .sort((a, b) => Number(Boolean(b.files[scoresFile(b.files)])) - Number(Boolean(a.files[scoresFile(a.files)]))
+    })));
+  runs.sort((a, b) => Number(Boolean(b.files[scoresFile(b.files)])) - Number(Boolean(a.files[scoresFile(a.files)]))
       || compareNames(a.label, b.label));
   await Promise.all(runs.map(async run => {
     if (!run.time) {
@@ -463,7 +449,7 @@ async function catalog(blobs, fileURL = ({ path }) => encodePath(path)) {
     }
     run.localTime = localArchiveTime(run.time);
   }));
-  numberMatchingRuns(runs);
+
   return runs;
 }
 
@@ -720,7 +706,7 @@ let loadId = 0;
 let revision;
 let syncing = false;
 
-const archiveFacets = archiveFilters && Object.fromEntries(["scenario", "model", "size"]
+const archiveFacets = archiveFilters && Object.fromEntries(["scenario", "model", "domain", "size"]
   .map(key => [key, createFacet("archive-" + key, showArchive)]));
 const resultFacets = rate && Object.fromEntries(["size", "group", "methods"]
   .map(key => [key, createFacet(key, renderInteractive)]));
@@ -1075,10 +1061,11 @@ function archiveRow(run) {
   row.dataset.run = run.id;
   const scenario = element("th");
   scenario.scope = "row";
-  const link = element("a", run.title, "run-link");
+  const link = element("a", run.scenario, "run-link");
   setRunLink(link, run.id, "run.html");
-  link.setAttribute("aria-label", run.label);
+  link.setAttribute("aria-label", datedRunLabel(run));
   scenario.append(pairCheckbox(run), link);
+  if (run.source) scenario.append(element("span", run.source, "run-source"));
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
   const time = element("td", run.localTime ? undefined : "—");
@@ -1105,7 +1092,7 @@ function archiveRow(run) {
     files.append(image);
   }
   const count = run.matrices === null ? "—" : number.format(run.matrices);
-  row.append(scenario, element("td", run.model || "—"), element("td", run.size || "—"),
+  row.append(scenario, element("td", run.model === "Без модели" ? "—" : run.model || "—"), element("td", run.domain), element("td", run.size || "—"),
     element("td", count, "archive-number"), time, files);
   return row;
 }
@@ -1127,7 +1114,7 @@ function showArchive() {
   const words = normalize(search.value).split(/\s+/).filter(Boolean);
   const matching = runs.filter(run => {
     const day = run.localTime?.day || "";
-    const fields = [run.id, run.label, run.title, run.scenario, run.model, run.size, run.matrices, day];
+    const fields = [run.id, run.label, run.domain === "Оба" ? "Оба Блага Обязанности" : run.domain, run.model, run.size, run.matrices, day];
     if (day) fields.push(run.localTime.date, run.localTime.clock);
     const haystack = normalize(fields.join(" "));
     return words.every(word => haystack.includes(word))
@@ -1337,8 +1324,8 @@ if (openFolder) {
 if (page === "index") initPairSelection();
 if (page === "compare") initComparison();
 
-request(catalogueFile)
-  .then(response => response.json())
+const catalogueData = request(catalogueFile).then(response => response.json()).catch(() => ({ files: [] }));
+catalogueData
   .then(async ({ files }) => {
     if (revision) return;
     const list = await catalog(files.map(path => ({ path })));
