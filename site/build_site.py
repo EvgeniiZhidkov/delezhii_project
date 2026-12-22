@@ -12,6 +12,7 @@ SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 PAGES = {
     "index": ("Прогоны", "Результаты экспериментов с дележом благ и обязанностей."),
+    "compare": ("Сравнение", "Сравнение показателей двух прогонов E1 по размерам и типам оценок."),
     "project": ("О проекте", "Как устроен эксперимент E1 и что означают метрики справедливости и эффективности."),
     "examples": ("Примеры", "Проверка EF1 и сравнение дележей модели и Round-Robin."),
     "data": ("Статья и данные", "Методика статьи, генерация матриц и выборки E1."),
@@ -35,7 +36,9 @@ def render_page(page, layout):
         scripts.append('<script src="examples.js" defer></script>')
     if page in ("run", "scaling"):
         scripts.append('<script src="scaling.js" defer></script>')
-    if page in ("index", "run", "scaling"):
+    if page in ("index", "compare"):
+        scripts.append('<script src="compare.js" defer></script>')
+    if page in ("index", "run", "scaling", "compare"):
         scripts.append('<script src="app.js" data-results="data.json" defer></script>')
     return layout.substitute(
         page=page, title=title, description=description,
@@ -82,7 +85,7 @@ def main():
     if SITE.is_relative_to(output):
         parser.error("--output must be a separate directory")
     output.mkdir(parents=True, exist_ok=True)
-    assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css", "shared.js", "examples.js")}
+    assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css", "shared.js", "examples.js", "compare.js")}
     payload = (json.dumps({"files": fallback_files(output)}, ensure_ascii=False) + "\n").encode("utf-8")
     revision = hashlib.sha256(payload + b"".join(assets.values())).hexdigest()[:12]
     data_file = f"data-{revision}.json"

@@ -28,7 +28,15 @@
           <button type="reset" id="reset-archive" disabled>Сбросить фильтры</button>
         </div>
       </form>
-      <p class="archive-status" id="run-count" role="status">Загрузка списка прогонов…</p>
+      <div class="pair-toolbar">
+        <p class="archive-status" id="run-count" role="status">Загрузка списка прогонов…</p>
+        <div id="pair-actions" hidden>
+          <span id="pair-count" role="status">Отметьте два прогона</span>
+          <button type="button" id="pair-clear" hidden>Снять выбор</button>
+          <button type="button" id="pair-start" disabled>Сравнить</button>
+        </div>
+      </div>
+      <ol id="pair-picked" hidden></ol>
       <p class="archive-status" id="sync-status" role="status" hidden></p>
       <p class="archive-status" id="folder-status" role="status" hidden></p>
       <p class="archive-scroll-hint" id="archive-scroll-hint" hidden>Прокрутите таблицу вправо, чтобы увидеть остальные столбцы.</p>

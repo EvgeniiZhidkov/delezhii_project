@@ -40,7 +40,10 @@ class DashboardTests(unittest.TestCase):
         payload = (self.output / "data.json").read_bytes()
         shared = (self.output / "shared.js").read_bytes()
         examples = (self.output / "examples.js").read_bytes()
-        revision = hashlib.sha256(payload + script + scaling + stylesheet + shared + examples).hexdigest()[:12]
+        compare = (self.output / "compare.js").read_bytes()
+        revision = hashlib.sha256(
+            payload + script + scaling + stylesheet + shared + examples + compare
+        ).hexdigest()[:12]
         html = (self.output / "index.html").read_text(encoding="utf-8")
 
         self.assertIn(f'src="app-{revision}.js" data-results="data-{revision}.json"', html)
@@ -52,9 +55,20 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((self.output / f"style-{revision}.css").read_bytes(), stylesheet)
         self.assertEqual((self.output / f"data-{revision}.json").read_bytes(), payload)
 
+    def test_comparison_links_and_controls(self):
+        for name in ("index", "compare"):
+            html = (self.output / f"{name}.html").read_text()
+            self.assertLess(html.index('src="compare-'), html.index('src="app-'))
+        self.assertIn('id="pair-start" disabled', (self.output / "index.html").read_text())
+        self.assertIn('id="compare-run"', (self.output / "run.html").read_text())
+        comparison = (self.output / "compare.html").read_text()
+        for control in ("pair-a", "pair-b", "method-a", "method-b", "pair-kind", "pair-size",
+                        "pair-group", "pair-metric", "pair-metrics", "pair-sizes"):
+            self.assertEqual(comparison.count(f'id="{control}"'), 1)
+
     def test_sections_have_dedicated_pages(self):
         sections = {
-            "index": "archive-rows", "run": "run-results", "project": "method",
+            "compare": "pair-metrics", "index": "archive-rows", "run": "run-results", "project": "method",
             "examples": "example-toggle", "data": "paper", "scaling": "scaling-run",
         }
         for page, section in sections.items():
@@ -64,7 +78,7 @@ class DashboardTests(unittest.TestCase):
                 self.assertEqual(html.count('aria-current="page"'), 1)
                 for other, marker in sections.items():
                     self.assertEqual(f'id="{marker}"' in html, page == other)
-                self.assertEqual('data-results=' in html, page in {"index", "run", "scaling"})
+                self.assertEqual('data-results=' in html, page in {"index", "run", "scaling", "compare"})
                 if page in {"run", "scaling"}:
                     self.assertIn('href="project.html#method"', html)
                 self.assertNotIn("EFX+", html)

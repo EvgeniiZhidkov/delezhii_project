@@ -526,6 +526,14 @@ function jointRate(row, keys) {
   return checks.includes(null) ? null : Number(checks.every(value => value === 1));
 }
 
+function scoredRows(rows) {
+  return rows.filter(row => row.setting && row.method && Object.hasOwn(kinds, row.kind)).map(row => ({
+    ...row,
+    efx_sd_ef1: jointRate(row, ["efx", "sd_ef1"]),
+    all_fair: jointRate(row, ["ef1", "efx", "sd_ef1"]),
+  }));
+}
+
 function scalingCounts(rows) {
   return new Map([...groupBy(rows, row => row.setting)].map(([setting, scores]) => [
     setting, Math.max(...scores.map(row => numeric(row.n_expected) ?? 0)),
@@ -648,7 +656,7 @@ async function loadScalingRows(run) {
     ? { ...row, method: modelLabel(row.method, data) } : row);
 }
 
-function summarize(rows) {
+function summarize(rows, data = activeData) {
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
     const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
       ({ ...averages(repeats), base_id: repeats[0].base_id, setting: repeats[0].setting }));
@@ -657,7 +665,7 @@ function summarize(rows) {
     const values = Object.fromEntries(fields.map(key =>
       [key, average(Object.hasOwn(metrics, key) ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
-    const label = isModel ? modelLabel(method) : method;
+    const label = isModel ? modelLabel(method, data) : method;
     return { method, label, is_model: isModel, values };
   });
 }
@@ -673,7 +681,7 @@ let localLoad = 0;
 let linkedRun = new URLSearchParams(location.search).get("run");
 // Only the same-origin tab that opened a local report can supply its files.
 window.getLocalRuns = () => localRuns;
-if (linkedRun?.startsWith("local:") && window.opener) {
+if ([linkedRun, new URLSearchParams(location.search).get("other")].some(id => id?.startsWith("local:")) && window.opener) {
   try {
     const source = window.opener.getLocalRuns?.() || [];
     // Each tab owns its object URLs so the archive can open another folder.
@@ -999,7 +1007,9 @@ async function selectRun(run) {
   get("retry-run").hidden = true;
   get("downloads").replaceChildren();
   observer.disconnect();
+  get("compare-run").hidden = !run;
   if (!run) return;
+  setRunLink(get("compare-run"), run.id, "compare.html");
   document.title = run.label + " — E1";
   get("active-run-title").textContent = run.label;
   get("selection").textContent = "Загрузка результатов…";
@@ -1015,11 +1025,7 @@ async function selectRun(run) {
       csv("no_efx_chores.csv"),
     ]);
     if (id !== loadId) return;
-    const scores = rows?.filter(row => row.setting && row.method && Object.hasOwn(kinds, row.kind)).map(row => ({
-      ...row,
-      efx_sd_ef1: jointRate(row, ["efx", "sd_ef1"]),
-      all_fair: jointRate(row, ["ef1", "efx", "sd_ef1"]),
-    }));
+    const scores = rows && scoredRows(rows);
     if (!scores?.length && !scaling?.length && !noEfx?.length) throw new Error("Empty run");
     activeData = {
       rows: scores?.length ? scores : null,
@@ -1058,7 +1064,7 @@ function archiveRow(run) {
   const link = element("a", run.scenario, "run-link");
   setRunLink(link, run.id, "run.html");
   link.setAttribute("aria-label", run.scenario + " · " + run.label);
-  scenario.append(link);
+  scenario.append(pairCheckbox(run), link);
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
   const time = element("td", run.localTime ? undefined : "—");
@@ -1132,6 +1138,7 @@ function showArchive() {
   get("archive-scroll").hidden = !matching.length;
   get("archive-scroll-hint").hidden = !matching.length;
   archiveRows.replaceChildren(...matching.map(archiveRow));
+  updatePairSelection(runs);
 }
 
 function showRuns() {
@@ -1144,6 +1151,10 @@ function showRuns() {
       facet.fill(values.map(value => [value, value]));
     }
     showArchive();
+    return;
+  }
+  if (page === "compare") {
+    showComparisonOptions(runs);
     return;
   }
   const requested = runs.find(run => run.id === linkedRun);
@@ -1304,9 +1315,13 @@ if (refresh) {
   refresh.addEventListener("click", () => syncRuns(true));
   refresh.hidden = false;
 }
-openFolder.hidden = !("webkitdirectory" in folderInput);
-openFolder.addEventListener("click", () => folderInput.click());
-folderInput.addEventListener("change", openLocalRuns);
+if (openFolder) {
+  openFolder.hidden = !("webkitdirectory" in folderInput);
+  openFolder.addEventListener("click", () => folderInput.click());
+  folderInput.addEventListener("change", openLocalRuns);
+}
+if (page === "index") initPairSelection();
+if (page === "compare") initComparison();
 
 request(catalogueFile)
   .then(response => response.json())

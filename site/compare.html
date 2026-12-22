@@ -1,0 +1,47 @@
+<section class="wrap comparison" aria-labelledby="pair-title">
+  <div class="archive-heading">
+    <h1 id="pair-title">Сравнение прогонов</h1>
+    <div class="worked-links"><a href="./">К списку прогонов</a><a href="project.html#method">Словарь метрик</a></div>
+  </div>
+  <div class="pair-choices">
+    <div>
+      <label class="field">Первый прогон<select id="pair-a" disabled></select></label>
+      <p class="pair-info" id="info-a"></p>
+      <a id="open-a" hidden>Открыть отчёт</a>
+      <label class="field" hidden>Метод или инструкция<select id="method-a"></select></label>
+    </div>
+    <div>
+      <label class="field">Второй прогон<select id="pair-b" disabled></select></label>
+      <p class="pair-info" id="info-b"></p>
+      <a id="open-b" hidden>Открыть отчёт</a>
+      <label class="field" hidden>Метод или инструкция<select id="method-b"></select></label>
+    </div>
+  </div>
+  <p class="archive-status" id="sync-status" role="status" hidden></p>
+  <p id="pair-status" role="status">Загрузка списка прогонов…</p>
+  <button type="button" id="pair-retry" hidden>Повторить загрузку</button>
+  <div id="pair-results" hidden>
+    <div class="pair-filters">
+      <label class="field">Что распределяем<select id="pair-kind"></select></label>
+      <label class="field">Участники × предметы<select id="pair-size"></select></label>
+      <label class="field">Как заданы оценки<select id="pair-group"></select></label>
+    </div>
+    <p id="pair-sample" role="status"></p>
+    <p id="pair-overlap" class="chart-note"></p>
+    <div id="pair-tables" hidden>
+      <h2>Показатели</h2>
+      <p class="chart-note">Из результата второго прогона вычитаем результат первого. Разницу в процентных пунктах считаем до округления. Прочерк означает, что данных нет.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Сравнение показателей">
+        <table class="pair-table" id="pair-metrics"></table>
+      </div>
+      <p class="chart-note" id="pair-note"></p>
+      <div class="archive-heading">
+        <h2>По размерам матриц</h2>
+        <label class="field">Метрика<select id="pair-metric"></select></label>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Сравнение по размерам матриц">
+        <table class="pair-table" id="pair-sizes"></table>
+      </div>
+    </div>
+  </div>
+</section>
