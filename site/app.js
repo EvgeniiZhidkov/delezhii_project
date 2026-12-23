@@ -9,7 +9,7 @@ const metrics = {
   mms: { label: "MMS", name: "Доля дележей с MMS" },
   efx_alpha: { label: "EFX", name: "Приближение к EFX" },
   sd_ef1: { label: "SD-EF1", name: "Доля дележей с SD-EF1" },
-  nw_ratio: { label: "MNW", name: "Благосостояние по Нэшу", efficiency: true },
+  nw_ratio: { label: "MNW", name: "Доля максимума по Нэшу", efficiency: true },
 };
 const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms"];
 const extendedAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef1",
@@ -347,7 +347,7 @@ const groupLabels = {
   no_ef: "No EF (no_ef)",
   no_efx: "No EFX (no_efx)",
 };
-const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "total"];
+const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "mnw", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
 const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;

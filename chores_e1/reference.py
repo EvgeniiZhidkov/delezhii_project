@@ -105,12 +105,16 @@ def greedy_chores(weights):
 def maximum_nash_welfare(weights, config=None):
     """Exact goods MNW; undefined if positive Nash welfare is unattainable."""
     from .evaluation import build_evaluation
+    from .nash import solve_nash
     config = config or ReferenceConfig()
     n, m = validate_weights(weights).shape
     if n ** m > config.max_allocations:
-        return ReferenceResult("mnw", "skipped", message="Превышен лимит полного перебора")
-    context = build_evaluation(weights, "goods", config)
-    if context.best_nw <= 0:
-        return ReferenceResult("mnw", "skipped", message="Положительный Nash welfare недостижим")
-    winner = int(np.argmax(context.nash_welfare))
-    return ReferenceResult("mnw", "optimal", context.owners[winner].tolist(), certified=True)
+        owners = solve_nash(weights)
+        if owners is None:
+            return ReferenceResult("mnw", "skipped", message="Не установлен положительный оптимум MNW")
+    else:
+        winner = build_evaluation(weights, "goods", config).nw_owners
+        if winner is None:
+            return ReferenceResult("mnw", "skipped", message="Положительный Nash welfare недостижим")
+        owners = winner.tolist()
+    return ReferenceResult("mnw", "optimal", owners, certified=True)

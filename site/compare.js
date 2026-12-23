@@ -67,6 +67,7 @@ const pairControls = { "pair-a": "run", "pair-b": "other", "pair-kind": "kind",
 const pairMetrics = {
   ef1: "EF1", efx: "EFX", sd_ef1: "SD-EF1", efx_sd_ef1: "EFX и SD-EF1",
   all_fair: "Все три", po: "Парето-оптимальность", mms: "Гарантированная доля (MMS)", sw_ratio: "Эффективность (SW)",
+  nw_ratio: "Средняя доля максимума по Нэшу", mnw: "Доля дележей, достигших максимума (MNW)",
   ef1_alpha: "Приближение к EF1", efx_alpha: "Приближение к EFX",
 };
 let comparisonRuns = [];

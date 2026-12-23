@@ -100,6 +100,7 @@ SCALING_METRICS = {
     "sd_ef1": "Доля SD-EF1",
     "efx_alpha": "Приближение\nк EFX",
     "efx": "Доля EFX",
+    "nw_ratio": "Доля MNW",
     "nw_ratio_lower": "Доля MNW\n(нижняя оценка)",
     "ef_alpha": "Приближение\nк EF",
     "ef1": "Доля EF1",
@@ -153,7 +154,7 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
 
 def scaling_table(result, *, group=None):
     """Per-size means, coverage and 95% bootstrap intervals over base matrices."""
-    metrics = (*SCALING_METRICS, "nw_ratio")
+    metrics = (*SCALING_METRICS, "mnw")
     stats = radar_table(result, group=group, metrics=metrics, n_boot=3000)
     if stats.empty:
         return stats
@@ -220,7 +221,7 @@ def plot_scaling(result, *, group=None, paper=False, stats=None):
     for kind, kind_label in (("goods", "Блага"), ("chores", "Обязанности")):
         selected = stats[stats["kind"] == kind]
         metrics = [metric for metric in (PAPER_SCALING_METRICS if paper else SCALING_METRICS)
-                   if kind == "goods" or metric != "nw_ratio_lower"]
+                   if kind == "goods" or metric not in {"nw_ratio", "nw_ratio_lower"}]
         paper_panels = []
         for x, fixed, symbol, fixed_symbol, fixed_at, x_label in (
             ("n_agents", "n_items", "n", "m", 15, "Число участников n"),

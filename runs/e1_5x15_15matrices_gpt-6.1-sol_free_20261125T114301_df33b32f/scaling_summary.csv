@@ -7,7 +7,7 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 5×15,5,15,Round-Robin,goods,nw_ratio_lower,0.936398033401761,15,15,0.8781460917987838,0.9726460086060712
 5×15,5,15,Round-Robin,goods,ef_alpha,0.7612550360440231,15,15,0.7495665981692509,0.767925846582516
 5×15,5,15,Round-Robin,goods,ef1,1.0,15,15,1.0,1.0
-5×15,5,15,Round-Robin,goods,nw_ratio,,0,15,,
+5×15,5,15,Round-Robin,goods,nw_ratio,0.9441713510647226,15,15,0.8861251451492441,0.980509738994059
 5×15,5,15,MaxSW,goods,ef1_alpha,0.2667874336243872,15,15,0.16021399599381253,0.4712328767123288
 5×15,5,15,MaxSW,goods,sw_ratio,1.0,15,15,0.9999999999999997,1.0
 5×15,5,15,MaxSW,goods,sd_ef1,0.0,15,15,0.0,0.0
@@ -16,7 +16,7 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 5×15,5,15,MaxSW,goods,nw_ratio_lower,0.5070678154217974,15,15,0.4545073689336833,0.5604682706803241
 5×15,5,15,MaxSW,goods,ef_alpha,0.16051537797772664,15,15,0.10377225908283576,0.2630321135175504
 5×15,5,15,MaxSW,goods,ef1,0.06666666666666667,15,15,0.0,0.20000000000000004
-5×15,5,15,MaxSW,goods,nw_ratio,,0,15,,
+5×15,5,15,MaxSW,goods,nw_ratio,0.5114622536101928,15,15,0.4595320732217269,0.5667317019751318
 5×15,5,15,Codex · Без метрики,goods,ef1_alpha,1.0,15,15,1.0,1.0
 5×15,5,15,Codex · Без метрики,goods,sw_ratio,0.9553013418065729,15,15,0.94732132299058,0.9676799649117725
 5×15,5,15,Codex · Без метрики,goods,sd_ef1,0.4666666666666666,15,15,0.4000000000000001,0.6
@@ -25,7 +25,7 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 5×15,5,15,Codex · Без метрики,goods,nw_ratio_lower,0.9820238183867378,15,15,0.976482694220325,0.9862483729211625
 5×15,5,15,Codex · Без метрики,goods,ef_alpha,0.9265412248740937,15,15,0.9011112660345789,0.9733424485732387
 5×15,5,15,Codex · Без метрики,goods,ef1,1.0,15,15,1.0,1.0
-5×15,5,15,Codex · Без метрики,goods,nw_ratio,,0,15,,
+5×15,5,15,Codex · Без метрики,goods,nw_ratio,0.990512589335618,15,15,0.9857849627851406,0.9944611611318098
 5×15,5,15,Round-Robin,chores,ef1_alpha,1.0,15,15,1.0,1.0
 5×15,5,15,Round-Robin,chores,sw_ratio,0.8862035206181668,15,15,0.7991320177674917,0.9413847460861996
 5×15,5,15,Round-Robin,chores,sd_ef1,1.0,15,15,1.0,1.0
@@ -65,3 +65,9 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 5×15,5,15,Round-Robin,chores,mms,0.6,15,15,0.6,0.6
 5×15,5,15,MinSW,chores,mms,0.4,15,15,0.20000000000000004,0.6
 5×15,5,15,Codex · Без метрики,chores,mms,1.0,15,15,1.0,1.0
+5×15,5,15,Round-Robin,goods,mnw,0.26666666666666666,15,15,0.0,0.4000000000000001
+5×15,5,15,MaxSW,goods,mnw,0.0,15,15,0.0,0.0
+5×15,5,15,Codex · Без метрики,goods,mnw,0.4000000000000001,15,15,0.4000000000000001,0.4000000000000001
+5×15,5,15,Round-Robin,chores,mnw,,0,15,,
+5×15,5,15,MinSW,chores,mnw,,0,15,,
+5×15,5,15,Codex · Без метрики,chores,mnw,,0,15,,

@@ -83,7 +83,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(score["po"])
         self.assertAlmostEqual(score["nw_ratio"], 1)
         self.assertIsNone(maximum_nash_welfare([[1], [1]]).owners)
-        self.assertIsNone(maximum_nash_welfare(weights, ReferenceConfig(max_allocations=1)).owners)
+        self.assertEqual(maximum_nash_welfare(weights, ReferenceConfig(max_allocations=1)).owners, answer.owners)
         invalid = answer_metrics(weights, None, "goods")
         self.assertEqual(invalid["ef1_alpha"], 0)
         self.assertFalse(invalid["efx"])
@@ -109,7 +109,7 @@ class EvaluationTests(unittest.TestCase):
             expected = approximation_scores(weights, owners, "goods", exact)
             self.assertGreater(scores["nw_ratio_lower"], 0)
             self.assertLessEqual(scores["nw_ratio_lower"], expected["nw_ratio"] + 1e-12)
-            self.assertIsNone(scores["nw_ratio"])
+            self.assertAlmostEqual(scores["nw_ratio"], expected["nw_ratio"])
             self.assertEqual(expected["nw_ratio_lower"], expected["nw_ratio"])
             self.assertIsNone(answer_metrics(weights, owners, "chores")["nw_ratio_lower"])
 

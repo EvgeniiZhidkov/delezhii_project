@@ -1,4 +1,4 @@
-"""Recompute exact PO or MMS from saved assignments, without making model calls."""
+"""Recompute exact PO, MMS or MNW from saved assignments, without making model calls."""
 import argparse
 import csv
 from functools import lru_cache
@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 
 from .data import row_shares
-from .evaluation import mms_scores
+from .evaluation import mms_scores, nash_scores
+from .nash import solve_nash
 from .mms import mms_shares
 from .pareto import pareto_optimal
 from .prompts import parse_allocation
@@ -23,6 +24,9 @@ def check(weights, owners, kind, metric="po"):
     if metric == "po":
         value = pareto_optimal(weights, owners, kind)
         return {} if value is None else {"po": value}
+    if metric == "mnw":
+        winner = solve_nash(weights)
+        return {} if winner is None else nash_scores(weights, owners, winner)
     guarantees = mms_shares(weights, kind)
     if guarantees is None:
         return {}
@@ -32,7 +36,7 @@ def check(weights, owners, kind, metric="po"):
 
 
 def backfill(folder, filename="public_results.csv", *, metric="po"):
-    fields = ("po",) if metric == "po" else ("mms", "mms_alpha")
+    fields = {"po": ("po",), "mms": ("mms", "mms_alpha"), "mnw": ("mnw", "nw_ratio")}[metric]
     path = folder / filename
     source = folder / "allocations.jsonl"
     if not source.exists():
@@ -41,7 +45,9 @@ def backfill(folder, filename="public_results.csv", *, metric="po"):
         reader = csv.DictReader(stream)
         columns = reader.fieldnames
         rows = list(reader)
-    missing = {key(row) for row in rows if any(not row.get(k) for k in fields) and row["valid"] == "True"}
+    missing = {key(row) for row in rows if row["valid"] == "True"
+               and (metric != "mnw" or row["kind"] == "goods")
+               and any(not row.get(k) for k in fields)}
     if not missing:
         return 0, 0
     answers = {}
@@ -86,7 +92,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--filename", choices=["public_results.csv", "results.csv"], default="public_results.csv")
-    parser.add_argument("--metric", choices=["po", "mms"], default="po")
+    parser.add_argument("--metric", choices=["po", "mms", "mnw"], default="po")
     args = parser.parse_args()
     for folder in args.folders:
         updated, pending = backfill(folder, args.filename, metric=args.metric)

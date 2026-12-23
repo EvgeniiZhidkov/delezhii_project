@@ -112,10 +112,7 @@ def algorithm_answer(weights, kind, source, evaluation):
             return maximum_social_welfare(weights), MAX_SW_LABEL
         return minimum_social_welfare(weights), MIN_SW_LABEL
     if source == "mnw":
-        if evaluation.owners is None or evaluation.best_nw <= 0:
-            return None, MNW_LABEL
-        winner = int(np.argmax(evaluation.nash_welfare))
-        return evaluation.owners[winner], MNW_LABEL
+        return evaluation.nw_owners, MNW_LABEL
     raise ValueError(f"Неизвестный алгоритм: {source}")
 
 
@@ -393,6 +390,18 @@ def analyze_file(path, *, allow_partial=False):
             elif source in {"round_robin", "social_welfare", "mnw"}:
                 expected, method = algorithm_answer(instance.weights, kind, source, evaluation)
                 expected = expected.tolist() if expected is not None else None
+                # Older journals skipped MNW beyond enumeration. Preserve those
+                # skips and allow tied optima returned in another solver order.
+                if source == "mnw" and evaluation.owners is None:
+                    saved = record.get("owners")
+                    if saved is None:
+                        expected = None
+                    elif expected is not None:
+                        from .metrics import validate_owners
+                        from .nash import product
+                        validate_owners(saved, *np.asarray(instance.weights).shape)
+                        if product(instance.weights, saved) == product(instance.weights, expected):
+                            expected = saved
                 if record.get("method") != method or record.get("owners") != expected:
                     raise ValueError("Алгоритм отличается от сохранённого протокола")
             elif source == "model":

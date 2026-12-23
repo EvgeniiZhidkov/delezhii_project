@@ -237,10 +237,13 @@ class ReplayTests(unittest.TestCase):
                                       reference=ReferenceConfig(max_allocations=1))
             result = run_experiment(config)
             self.assertEqual(result.references["status"].tolist(), ["skipped", "skipped"])
-            self.assertEqual(result.rows["source"].tolist(), ["round_robin", "social_welfare"] * 2)
+            self.assertEqual(result.rows["source"].tolist(), ["round_robin", "social_welfare", "mnw",
+                                                                "round_robin", "social_welfare"])
             self.assertTrue(result.rows["gap"].isna().all())
             self.assertTrue(result.rows[["mms", "mms_alpha"]].notna().all().all())
-            self.assertTrue(result.rows[["po_alpha", "nw_ratio"]].isna().all().all())
+            self.assertTrue(result.rows["po_alpha"].isna().all())
+            self.assertTrue(result.rows.loc[result.rows.kind == "goods", "nw_ratio"].notna().all())
+            self.assertTrue(result.rows.loc[result.rows.kind == "chores", "nw_ratio"].isna().all())
             pd.testing.assert_frame_equal(result.rows, analyze_file(result.directory).rows)
 
     def test_checked_free_uses_the_same_allocation_format_and_scores(self):

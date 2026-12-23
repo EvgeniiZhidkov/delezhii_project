@@ -14,6 +14,7 @@ from .config import ReferenceConfig
 from .data import row_shares
 from .metrics import validate_kind, validate_owners
 from .mms import mms_shares
+from .nash import product, solve_nash
 from .pareto import pareto_optimal
 
 APPROX_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "mms_alpha",
@@ -35,6 +36,7 @@ class Evaluation:
     nash_welfare: np.ndarray | None = None
     best_nw: float | None = None
     nw_upper: float | None = None
+    nw_owners: np.ndarray | None = None
 
 
 def _nash_upper_bound(shares):
@@ -74,8 +76,15 @@ def build_evaluation(weights, kind, config=None):
     n, m = shares.shape
     config = config or ReferenceConfig()
     if n ** m > config.max_allocations:
-        return Evaluation(mms=mms_shares(weights, kind),
-                          nw_upper=_nash_upper_bound(shares) if kind == "goods" else None)
+        context = Evaluation(mms=mms_shares(weights, kind))
+        if kind == "goods":
+            context.nw_upper = _nash_upper_bound(shares)
+            owners = solve_nash(weights) if context.nw_upper else None
+            if owners is not None:
+                context.nw_owners = np.asarray(owners)
+                utility = (shares * (context.nw_owners == np.arange(n)[:, None])).sum(axis=1)
+                context.best_nw = float(np.exp(np.log(utility).mean()))
+        return context
     owners = np.concatenate(list(assignment_chunks(n, m, config.chunk_size)))
     mms = np.zeros(n) if kind == "goods" else np.full(n, np.inf)
     utilities = []
@@ -92,7 +101,17 @@ def build_evaluation(weights, kind, config=None):
     # A root makes NW comparable across different numbers of agents.
     nw = np.prod(utilities, axis=1) ** (1 / n) if kind == "goods" else None
     best_nw = float(nw.max()) if nw is not None else None
-    return Evaluation(owners, utilities, mms, nw, best_nw, best_nw)
+    winner = owners[int(np.argmax(nw))] if best_nw else None
+    return Evaluation(owners, utilities, mms, nw, best_nw, best_nw, winner)
+
+
+def nash_scores(weights, owners, winner):
+    """For integer matrices test optimality without rounding the displayed ratio."""
+    optimum = product(weights, winner)
+    realized = product(weights, owners)
+    if realized > optimum:
+        raise ValueError("Saved allocation exceeds the Nash benchmark")
+    return dict(nw_ratio=(realized / optimum)**(1 / len(weights)), mnw=realized == optimum)
 
 
 def mms_scores(own, guarantees, kind, atol=1e-9):
@@ -143,6 +162,15 @@ def approximation_scores(weights, owners, kind, context=None, *, atol=1e-9):
     if kind == "goods" and context.nw_upper:
         nw = float(np.prod(own) ** (1 / n))
         result["nw_ratio_lower"] = float(ratio(nw, context.nw_upper))
+    if kind == "goods" and context.best_nw:
+        if context.nw_owners is not None and np.equal(weights, np.floor(weights)).all():
+            result.update(nash_scores(weights, owners[0], context.nw_owners))
+        else:
+            nw = float(np.prod(own) ** (1/n))
+            result["nw_ratio"] = float(ratio(nw, context.best_nw))
+            result["mnw"] = bool(np.isclose(nw, context.best_nw, atol=atol, rtol=0))
+        if context.utilities is not None:
+            result["nw_ratio_lower"] = result["nw_ratio"]
     if context.mms is not None:
         result.update(mms_scores(own, context.mms, kind, atol))
     if context.utilities is not None:
@@ -154,10 +182,6 @@ def approximation_scores(weights, owners, kind, context=None, *, atol=1e-9):
             improvement[(utilities == 0) & (own == 0)] = 0
             po_alpha = improvement.max(axis=1).min()
             dominated = ((utilities >= own - atol).all(axis=1) & (utilities > own + atol).any(axis=1)).any()
-            if context.best_nw > 0:
-                nw = float(np.prod(own) ** (1/n))
-                result["nw_ratio"] = float(ratio(nw, context.best_nw))
-                result["mnw"] = bool(np.isclose(nw, context.best_nw, atol=atol, rtol=0))
         else:
             # Ignore zero-cost agents in common-factor improvement constraints.
             improvement = np.divide(utilities, own, out=np.full_like(utilities, np.inf), where=own > 0)
