@@ -171,3 +171,46 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected
 10×50,10,50,MinSW,chores,ef1_alpha,0.20904570719230686,100,100
 10×50,10,50,MinSW,chores,ef1,0.12000000000000002,100,100
 10×50,10,50,MinSW,chores,sw_ratio,0.9999999999999998,100,100
+3×6,3,6,EF1-opt (exact),goods,po,1.0,100,100
+3×6,3,6,Round-Robin,goods,po,0.65,100,100
+3×6,3,6,MaxSW,goods,po,1.0,100,100
+3×6,3,6,MNW (exact),goods,po,1.0,100,100
+3×6,3,6,EF1-opt (exact),chores,po,1.0,100,100
+3×6,3,6,Round-Robin,chores,po,0.71,100,100
+3×6,3,6,MinSW,chores,po,1.0,100,100
+3×15,3,15,Round-Robin,goods,po,0.41999999999999993,100,100
+3×15,3,15,MaxSW,goods,po,1.0,100,100
+3×15,3,15,Round-Robin,chores,po,0.42000000000000004,100,100
+3×15,3,15,MinSW,chores,po,1.0,100,100
+3×30,3,30,Round-Robin,goods,po,0.41000000000000003,100,100
+3×30,3,30,MaxSW,goods,po,1.0,100,100
+3×30,3,30,Round-Robin,chores,po,0.41000000000000003,100,100
+3×30,3,30,MinSW,chores,po,1.0,100,100
+5×6,5,6,Round-Robin,goods,po,0.74,100,100
+5×6,5,6,MaxSW,goods,po,1.0,100,100
+5×6,5,6,Round-Robin,chores,po,0.61,100,100
+5×6,5,6,MinSW,chores,po,1.0,100,100
+5×15,5,15,Round-Robin,goods,po,0.3,100,100
+5×15,5,15,MaxSW,goods,po,1.0,100,100
+5×15,5,15,Round-Robin,chores,po,0.2800000000000001,100,100
+5×15,5,15,MinSW,chores,po,1.0,100,100
+5×30,5,30,Round-Robin,goods,po,0.17,100,100
+5×30,5,30,MaxSW,goods,po,1.0,100,100
+5×30,5,30,Round-Robin,chores,po,0.19,100,100
+5×30,5,30,MinSW,chores,po,1.0,100,100
+5×50,5,50,Round-Robin,goods,po,0.31000000000000005,100,100
+5×50,5,50,MaxSW,goods,po,1.0,100,100
+5×50,5,50,Round-Robin,chores,po,0.31000000000000005,100,100
+5×50,5,50,MinSW,chores,po,1.0,100,100
+10×15,10,15,Round-Robin,goods,po,0.25,100,100
+10×15,10,15,MaxSW,goods,po,1.0,100,100
+10×15,10,15,Round-Robin,chores,po,0.23000000000000004,100,100
+10×15,10,15,MinSW,chores,po,1.0,100,100
+10×30,10,30,Round-Robin,goods,po,0.13,100,100
+10×30,10,30,MaxSW,goods,po,1.0,100,100
+10×30,10,30,Round-Robin,chores,po,0.16999999999999998,100,100
+10×30,10,30,MinSW,chores,po,1.0,100,100
+10×50,10,50,Round-Robin,goods,po,0.22999999999999998,100,100
+10×50,10,50,MaxSW,goods,po,1.0,100,100
+10×50,10,50,Round-Robin,chores,po,0.06000000000000001,100,100
+10×50,10,50,MinSW,chores,po,1.0,100,100

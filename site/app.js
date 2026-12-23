@@ -4,7 +4,7 @@ const metrics = {
   prop_alpha: { label: "PROP", name: "Пропорциональная доля" },
   ef_alpha: { label: "EF", name: "Отсутствие зависти" },
   ef1_alpha: { label: "EF1", name: "Приближение к EF1" },
-  po_alpha: { label: "PO", name: "Приближение к Парето-оптимальности", efficiency: true },
+  po_alpha: { label: "PO-α", name: "Приближение к Парето-оптимальности", efficiency: true },
   sw_ratio: { label: "SW", name: "Суммарная эффективность", efficiency: true },
   mms_alpha: { label: "MMS", name: "Гарантированная доля" },
   efx_alpha: { label: "EFX", name: "Приближение к EFX" },
@@ -251,13 +251,24 @@ function drawRadar(canvas) {
   });
 }
 
+function coverage(entry, key) {
+  return number.format(entry.defined[key] ?? 0) + " из " + number.format(entry.count);
+}
+
+function scoreCell(entry, key) {
+  const value = entry.values[key];
+  const cell = element("td", key === "total" && value != null ? number.format(value) : rateLabel(value));
+  cell.append(element("small", coverage(entry, key), "coverage"));
+  return cell;
+}
+
 function radar(entry, axes, kind) {
   const card = element("article", undefined, entry.is_model ? "radar-card model" : "radar-card");
   const canvas = element("canvas");
   const tip = element("div", undefined, "chart-tip");
   tip.hidden = true;
   canvas.setAttribute("role", "img");
-  const labels = axes.map(key => metrics[key].label + " " + rateLabel(entry.values[key]));
+  const labels = axes.map(key => metrics[key].label + " " + rateLabel(entry.values[key]) + " (" + coverage(entry, key) + ")");
   canvas.setAttribute("aria-label", entry.label + ". " + labels.join(", "));
   settings.set(canvas, { axes, values: entry.values, points: [] });
   canvas.addEventListener("pointermove", event => {
@@ -270,7 +281,9 @@ function radar(entry, axes, kind) {
   canvas.addEventListener("pointerleave", () => { tip.hidden = true; });
   const title = element("h3");
   title.append(methodTitle(entry, kind));
-  card.append(title, canvas, tip);
+  const counts = [...groupBy(axes, key => coverage(entry, key))].map(([count, keys]) =>
+    keys.map(key => metrics[key].label).join(", ") + " — " + count);
+  card.append(title, canvas, tip, element("p", counts.join(". "), "radar-counts"));
   return card;
 }
 
@@ -279,7 +292,11 @@ function bars(entries, kind) {
     const value = entry.values[rate.value];
     const row = element("div");
     const header = element("div", undefined, "bar-head");
-    header.append(methodTitle(entry, kind), element("strong", rateLabel(value)));
+    const result = element("strong", rateLabel(value));
+    const passed = entry.passed[rate.value];
+    const detail = passed == null ? "" : "Прошли " + number.format(passed) + ". ";
+    result.append(element("small", detail + "Учтено " + coverage(entry, rate.value), "coverage"));
+    header.append(methodTitle(entry, kind), result);
     const track = element("div", undefined, "track");
     track.setAttribute("aria-hidden", "true");
     const fill = element("span", undefined, entry.is_model ? "bar-fill model" : "bar-fill");
@@ -296,9 +313,7 @@ function table(entries, kind) {
     const method = element("th");
     method.scope = "row";
     method.append(methodTitle(entry, kind));
-    const cells = ["ef1", "efx", "sd_ef1", "all_fair"].map(key => element("td", rateLabel(entry.values[key])));
-    const total = entry.values.total === null ? "н/д" : number.format(entry.values.total);
-    row.append(method, ...cells, element("td", total));
+    row.append(method, ...["ef1", "efx", "sd_ef1", "all_fair", "po", "total"].map(key => scoreCell(entry, key)));
     return row;
   });
 }
@@ -657,6 +672,7 @@ async function loadScalingRows(run) {
 }
 
 function summarize(rows, data = activeData) {
+  const count = new Set(rows.map(instanceKey)).size;
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
     const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
       ({ ...averages(repeats), base_id: repeats[0].base_id, setting: repeats[0].setting }));
@@ -666,7 +682,16 @@ function summarize(rows, data = activeData) {
       [key, average(Object.hasOwn(metrics, key) ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
     const label = isModel ? modelLabel(method, data) : method;
-    return { method, label, is_model: isModel, values };
+    // Coverage counts distinct matrices, before averaging groups within a base.
+    const defined = {}, passed = {};
+    for (const key of fields) {
+      const observed = instances.map(row => row[key]).filter(value => value != null);
+      defined[key] = observed.length;
+      if (observed.length && observed.every(value => value === 0 || value === 1)) {
+        passed[key] = observed.filter(value => value === 1).length;
+      }
+    }
+    return { method, label, is_model: isModel, values, count, defined, passed };
   });
 }
 
@@ -756,7 +781,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   }
   radarDetails.append(
     element("summary", "Радарные диаграммы"), legend,
-    element("p", "Чем ближе точка к краю, тем лучше результат. На оси EF1 показано приближение к выполнению условия, а в таблице — доля дележей, которые его выполнили.", "chart-note"),
+    element("p", "Чем ближе точка к краю, тем лучше результат. На радаре EF1 и PO-α показывают степень приближения. В таблице EF1 и PO показывают долю дележей, прошедших проверку.", "chart-note"),
     radars,
   );
   const details = element("div", undefined, "detail-grid");
@@ -775,7 +800,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   const scores = element("table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
-    "EF1", "EFX", "SD-EF1", "Все три", kind === "goods" ? "Полезность" : "Затраты"]) {
+    "EF1", "EFX", "SD-EF1", "Все три", "PO", kind === "goods" ? "Полезность" : "Затраты"]) {
     const cell = element("th", label);
     cell.scope = "col";
     if (label === "Все три") cell.title = "EF1, EFX и SD-EF1";
@@ -783,7 +808,8 @@ function renderMethodGroup(name, entries, axes, kind) {
   }
   scores.createTBody().append(...table(entries, kind));
   scroll.append(scores);
-  scorePanel.append(element("h3", "Таблица результатов"), scroll);
+  scorePanel.append(element("h3", "Таблица результатов"), scroll,
+    element("p", "Под каждым значением указано, для скольких матриц из выбранных рассчитана метрика.", "chart-note"));
   details.append(barPanel, scorePanel);
   plots.replaceChildren(details, radarDetails);
   radars.querySelectorAll("canvas").forEach(canvas => observer.observe(canvas));
@@ -914,19 +940,19 @@ function scalingTable(rows) {
   scroll.setAttribute("aria-label", "Сводка по размерам");
   const data = element("table");
   const head = data.createTHead().insertRow();
-  for (const label of ["Размер", "Тип задачи", "Метод", "Метрика", "Среднее", "Матриц"]) {
+  for (const label of ["Размер", "Тип задачи", "Метод", "Метрика", "Среднее", "С оценкой / всего"]) {
     const cell = element("th", label);
     cell.scope = "col";
     head.append(cell);
   }
   const body = data.createTBody();
   for (const row of rows) {
-    const metric = metrics[row.metric]?.label || row.metric;
+    const metric = metrics[row.metric]?.label || (row.metric === "po" ? "PO" : row.metric);
     const method = modelName(row.method) ? modelLabel(row.method) : row.method;
     const methodCell = element("td");
     methodCell.append(algorithmButton(method, row.kind) || element("span", method));
     const cells = [metric,
-      rateLabel(numeric(row.mean)), number.format(numeric(row.n_expected) ?? 0)];
+      rateLabel(numeric(row.mean)), number.format(numeric(row.n_defined) ?? 0) + " / " + number.format(numeric(row.n_expected) ?? 0)];
     body.insertRow().append(element("td", row.setting), element("td", kinds[row.kind]),
       methodCell, ...cells.map(value => element("td", value)));
   }

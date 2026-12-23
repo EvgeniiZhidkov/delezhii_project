@@ -227,11 +227,10 @@ function updatePairFilters() {
 
 function pairStats(rows, data) {
   if (!data.summary) {
-    const values = summarize(rows, data)[0]?.values || {};
-    return { count: new Set(rows.map(instanceKey)).size, values };
+    return summarize(rows, data)[0] || { count: 0, values: {}, defined: {} };
   }
   // Old archives only publish means per size. Never infer joint rates from marginal ones.
-  const values = {};
+  const values = {}, defined = {};
   for (const [key, entries] of groupBy(rows, row => row.metric)) {
     let sum = 0, count = 0;
     for (const entry of entries) {
@@ -241,9 +240,10 @@ function pairStats(rows, data) {
       sum += weight * mean;
       count += weight;
     }
+    defined[key] = count;
     if (count) values[key] = sum / count;
   }
-  return { count: [...scalingCounts(rows).values()].reduce((a, b) => a + b, 0), values };
+  return { count: [...scalingCounts(rows).values()].reduce((a, b) => a + b, 0), values, defined };
 }
 
 function overlapText(rows) {
@@ -275,12 +275,9 @@ function pairRow(body, label, stats, key) {
   th.scope = "row";
   row.append(th);
   for (const value of values) row.append(element("td", value === null ? "—" : rateLabel(value)));
-  if (body.parentElement.id === "pair-sizes") {
-    stats.forEach((item, index) => {
-      if (item.count) row.cells[index + 1].append(element("small",
-        quantity(item.count, "матрица", "матрицы", "матриц")));
-    });
-  }
+  stats.forEach((item, index) => {
+    if (item.count) row.cells[index + 1].append(element("small", coverage(item, key)));
+  });
   const delta = values.includes(null) ? null : Math.round((values[1] - values[0]) * 1000) / 10;
   row.append(element("td", delta === null ? "—" : (delta > 0 ? "+" : "") + number.format(delta) + " п. п."));
 }
@@ -310,7 +307,7 @@ function renderComparison() {
     const bySize = rows.map((subset, i) => pairStats(subset.filter(row => row.setting === setting), pairData[i]));
     pairRow(sizeBody, setting, bySize, metric.value);
   }
-  get("pair-note").textContent = "«Все три» означает одновременное выполнение EF1, EFX и SD-EF1." +
+  get("pair-note").textContent = "Под значениями указано число матриц с оценкой из общего числа матриц. «Все три» означает одновременное выполнение EF1, EFX и SD-EF1." +
     (pairData.some(data => data.summary) ? " Для архивной сводки средние по размерам взвешены по числу доступных оценок. Разбивка по типам оценок недоступна." : "");
   saveComparison();
 }

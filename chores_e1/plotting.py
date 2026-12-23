@@ -89,7 +89,7 @@ PAPER_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "po_alpha", "sw_ratio", 
 EXTENDED_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef1",
                     "po_alpha", "sw_ratio", "nw_ratio", "mms_alpha")
 METRIC_LABELS = {"prop_alpha": "PROP", "ef_alpha": "EF", "ef1_alpha": "EF1",
-                 "mms_alpha": "MMS", "po_alpha": "PO", "sw_ratio": "SW",
+                 "mms_alpha": "MMS", "po_alpha": "PO-α", "sw_ratio": "SW",
                  "nw_ratio": "MNW", "efx_alpha": "EFX", "sd_ef1": "SD-EF1",
                  "prop1_alpha": "PROP1"}
 EFFICIENCY = {"po_alpha", "sw_ratio", "nw_ratio"}
@@ -102,6 +102,7 @@ SCALING_METRICS = {
     "nw_ratio_lower": "Доля MNW\n(нижняя оценка)",
     "ef_alpha": "Приближение\nк EF",
     "ef1": "Доля EF1",
+    "po": "Доля PO",
 }
 PAPER_SCALING_METRICS = ("ef1_alpha", "sw_ratio", "sd_ef1", "efx_alpha", "efx", "nw_ratio_lower")
 

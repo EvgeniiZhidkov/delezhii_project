@@ -11,6 +11,7 @@ import numpy as np
 from .config import ReferenceConfig
 from .data import row_shares
 from .metrics import validate_kind, validate_owners
+from .pareto import pareto_optimal
 
 APPROX_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "mms_alpha",
                   "po_alpha", "sw_ratio", "nw_ratio", "nw_ratio_lower", "efx_alpha", "prop1_alpha")
@@ -151,4 +152,6 @@ def approximation_scores(weights, owners, kind, context=None, *, atol=1e-9):
             dominated = ((utilities <= own + atol).all(axis=1) & (utilities < own - atol).any(axis=1)).any()
         result["po_alpha"] = float(np.clip(po_alpha, 0, 1))
         result["po"] = bool(not dominated)
+    else:
+        result["po"] = pareto_optimal(weights, owners[0], kind, atol=atol)
     return result

@@ -186,10 +186,14 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .radar-card canvas { width: 100%; height: 245px; display: block; }
 .chart-tip { position: absolute; top: 45px; left: 50%; transform: translateX(-50%); background: var(--forest-dark); color: #fff; border-radius: 7px; padding: 7px 10px; font-size: .8rem; white-space: nowrap; pointer-events: none; z-index: 1; }
 .chart-note { margin-top: 9px; color: var(--muted); font-size: .83rem; }
-.detail-grid { margin-top: 24px; display: grid; grid-template-columns: 1fr 1.28fr; gap: 14px; }
+.detail-grid { margin-top: 24px; display: grid; grid-template-columns: 1fr 1.45fr; gap: 14px; }
 .panel { padding: 18px; }
 .bars { display: grid; gap: 14px; margin-top: 14px; }
 .bar-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: .89rem; }
+.method-results th:first-child { white-space: normal; min-width: 8rem; overflow-wrap: anywhere; }
+.coverage, .radar-counts { display: block; color: var(--muted); font-weight: 400; font-size: .75rem; }
+.bar-head strong { text-align: right; }
+.radar-counts { padding: 0 7px 5px; }
 .bar-head strong, td { font-variant-numeric: tabular-nums; }
 .track { height: 8px; border-radius: 99px; background: #e8eee5; overflow: hidden; }
 .bar-fill { height: 100%; display: block; background: #528168; border-radius: inherit; }

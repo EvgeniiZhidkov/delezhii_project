@@ -62,3 +62,10 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 3×6,3,6,MinSW,chores,ef_alpha,0.5375574250787812,100,100,0.44101746612990883,0.6239481574283644
 3×6,3,6,MinSW,chores,ef1,0.6,100,100,0.4600000000000001,0.7200000000000001
 3×6,3,6,MinSW,chores,nw_ratio,,0,100,,
+3×6,3,6,EF1-opt (exact),goods,po,1.0,100,100,1.0,1.0
+3×6,3,6,Round-Robin,goods,po,0.6200000000000001,100,100,0.48,0.76
+3×6,3,6,MaxSW,goods,po,1.0,100,100,1.0,1.0
+3×6,3,6,MNW (exact),goods,po,1.0,100,100,1.0,1.0
+3×6,3,6,EF1-opt (exact),chores,po,1.0,100,100,1.0,1.0
+3×6,3,6,Round-Robin,chores,po,0.66,100,100,0.5199999999999999,0.8
+3×6,3,6,MinSW,chores,po,1.0,100,100,1.0,1.0
