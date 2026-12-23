@@ -4,16 +4,16 @@ const metrics = {
   prop_alpha: { label: "PROP", name: "Пропорциональная доля" },
   ef_alpha: { label: "EF", name: "Отсутствие зависти" },
   ef1_alpha: { label: "EF1", name: "Приближение к EF1" },
-  po_alpha: { label: "PO-α", name: "Приближение к Парето-оптимальности", efficiency: true },
+  po: { label: "PO", name: "Доля Парето-оптимальных дележей", efficiency: true },
   sw_ratio: { label: "SW", name: "Суммарная эффективность", efficiency: true },
   mms_alpha: { label: "MMS", name: "Гарантированная доля" },
   efx_alpha: { label: "EFX", name: "Приближение к EFX" },
   sd_ef1: { label: "SD-EF1", name: "Доля дележей с SD-EF1" },
   nw_ratio: { label: "MNW", name: "Благосостояние по Нэшу", efficiency: true },
 };
-const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po_alpha", "sw_ratio", "mms_alpha"];
+const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms_alpha"];
 const extendedAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef1",
-  "po_alpha", "sw_ratio", "nw_ratio", "mms_alpha"];
+  "po", "sw_ratio", "nw_ratio", "mms_alpha"];
 const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 2 });
 const moscowClock = new Intl.DateTimeFormat("ru-RU", {
@@ -345,7 +345,7 @@ const groupLabels = {
   no_ef: "No EF (no_ef)",
   no_efx: "No EFX (no_efx)",
 };
-const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "po", "total"];
+const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
 const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
@@ -679,7 +679,7 @@ function summarize(rows, data = activeData) {
     // Match radar_table: average repeats, then groups sharing a base, then bases.
     const bases = [...groupBy(instances, row => JSON.stringify([row.setting, row.base_id])).values()].map(averages);
     const values = Object.fromEntries(fields.map(key =>
-      [key, average(Object.hasOwn(metrics, key) ? bases : instances, key)]));
+      [key, average(Object.hasOwn(metrics, key) && key !== "po" ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
     const label = isModel ? modelLabel(method, data) : method;
     // Coverage counts distinct matrices, before averaging groups within a base.
@@ -781,7 +781,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   }
   radarDetails.append(
     element("summary", "Радарные диаграммы"), legend,
-    element("p", "Чем ближе точка к краю, тем лучше результат. На радаре EF1 и PO-α показывают степень приближения. В таблице EF1 и PO показывают долю дележей, прошедших проверку.", "chart-note"),
+    element("p", "На радаре и в таблице PO показывает долю Парето-оптимальных дележей. Для EF1 на радаре показана степень приближения, а в таблице — доля успешных проверок.", "chart-note"),
     radars,
   );
   const details = element("div", undefined, "detail-grid");
@@ -947,7 +947,7 @@ function scalingTable(rows) {
   }
   const body = data.createTBody();
   for (const row of rows) {
-    const metric = metrics[row.metric]?.label || (row.metric === "po" ? "PO" : row.metric);
+    const metric = metrics[row.metric]?.label || row.metric;
     const method = modelName(row.method) ? modelLabel(row.method) : row.method;
     const methodCell = element("td");
     methodCell.append(algorithmButton(method, row.kind) || element("span", method));

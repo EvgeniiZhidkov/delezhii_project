@@ -134,6 +134,25 @@ class EvaluationTests(unittest.TestCase):
                              {"EF1-opt (exact)", "Round-Robin", "MinSW", "Codex"})
             self.assertTrue((comparison.directory / "comparison_manifest.json").exists())
 
+    def test_both_radar_formats_use_exact_po_and_skip_missing_checks(self):
+        from types import SimpleNamespace
+        import pandas as pd
+        from chores_e1 import PAPER_METRICS, EXTENDED_METRICS, radar_table
+        from chores_e1.metrics import METRICS
+
+        rows = [dict(dict.fromkeys(METRICS), setting="3×6", method="M", kind="goods",
+                     group=group, base_id=base, po=po, po_alpha=1.0)
+                for base, group, po in [(0, "paper", False), (0, "uniform", False),
+                                        (1, "paper", True), (1, "uniform", None)]]
+        result = SimpleNamespace(rows=pd.DataFrame(rows), config=SimpleNamespace(n_base=2, seed=4))
+        for axes in (PAPER_METRICS, EXTENDED_METRICS):
+            self.assertNotIn("po_alpha", axes)
+            stats = radar_table(result, metrics=axes, n_boot=100)
+            po = stats.loc[stats.metric == "po"].iloc[0]
+            self.assertAlmostEqual(po["mean"], 1/3)
+            self.assertEqual((po.n_defined, po.n_expected), (3, 4))
+        self.assertEqual(radar_table(result, metrics=["po_alpha"]).iloc[0]["mean"], 1)
+
     def test_radars_keep_the_full_circle_and_missing_chores_nash(self):
         import matplotlib
         matplotlib.use("Agg")
