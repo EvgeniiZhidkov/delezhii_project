@@ -63,8 +63,9 @@ function initPairSelection() {
 const pairSides = ["a", "b"];
 const pairControls = { "pair-a": "run", "pair-b": "other", "pair-kind": "kind",
   "method-a": "firstMethod", "method-b": "secondMethod", "pair-size": "size",
-  "pair-group": "group", "pair-metric": "metric" };
+  "pair-mode": "sample", "pair-denominator": "answers", "pair-group": "group", "pair-metric": "metric" };
 const pairMetrics = {
+  valid: "Формат", gap: "Разрыв с EF1-opt",
   ef1: "EF1", efx: "EFX", sd_ef1: "SD-EF1", efx_sd_ef1: "EFX и SD-EF1",
   all_fair: "Все три", po: "Парето-оптимальность", mms: "Гарантированная доля (MMS)", sw_ratio: "Эффективность (SW)",
   nw_ratio: "Средняя доля максимума по Нэшу", mnw: "Доля дележей, достигших максимума (MNW)",
@@ -226,9 +227,17 @@ function updatePairFilters() {
   renderComparison();
 }
 
-function pairStats(rows, data) {
+function pairStats(rows, data, size = get("pair-size").value) {
   if (!data.summary) {
-    return summarize(rows, data)[0] || { count: 0, values: {}, defined: {} };
+    const stats = summarize(rows, data, get("pair-denominator").value === "valid")[0];
+    if (!stats) return { count: 0, values: {}, defined: {} };
+    if (get("pair-mode").value === "all" && rows[0].source === "reference") {
+      const group = get("pair-group").value;
+      const pool = data.rows.filter(row => row.kind === rows[0].kind &&
+        (!group || row.group === group) && (!size || row.setting === size));
+      stats.count = new Set(pool.map(instanceKey)).size;
+    }
+    return stats;
   }
   // Old archives only publish means per size. Never infer joint rates from marginal ones.
   const values = {}, defined = {};
@@ -247,15 +256,17 @@ function pairStats(rows, data) {
   return { count: [...scalingCounts(rows).values()].reduce((a, b) => a + b, 0), values, defined };
 }
 
-function overlapText(rows) {
-  const sets = pairData.map((data, i) => new Set(rows[i].map(row => data.weights?.get(instanceKey(row)))));
-  if (sets.some(set => set.has(undefined))) {
-    return "Исходные оценки доступны не для всех матриц. Проверить совпадение выборок нельзя.";
-  }
-  const shared = [...sets[0]].filter(key => sets[1].has(key)).length;
-  if (!shared) return "Общих матриц нет. Разница может зависеть от состава выборок.";
-  return "Общих матриц с одинаковыми оценками — " + shared +
-    ". В расчёт входят все отобранные матрицы каждого прогона.";
+function sharedMatrices(rows, data) {
+  const hasIds = rows.every(subset => subset.every(row => row.matrix_id));
+  const keyed = rows.map((subset, i) => subset.map(row => ({
+    ...row, identity: hasIds ? row.setting + "/" + row.matrix_id : data[i].weights?.get(instanceKey(row)),
+  })));
+  const sets = keyed.map(subset => new Set(subset.map(row => row.identity)));
+  if (sets.some(set => set.has(undefined))) return null;
+  const shared = new Set([...sets[0]].filter(id => sets[1].has(id)));
+  // Collapse duplicate matrices into repeats even if the group or base index differs.
+  return keyed.map(subset => subset.filter(row => shared.has(row.identity))
+    .map(row => ({ ...row, base_id: row.identity, group: "" })));
 }
 
 function pairHeader(table, title) {
@@ -275,24 +286,31 @@ function pairRow(body, label, stats, key) {
   const th = element("th", label);
   th.scope = "row";
   row.append(th);
-  for (const value of values) row.append(element("td", value === null ? "—" : rateLabel(value)));
+  for (const value of values) row.append(element("td", value === null ? "—" : key === "gap" ? number.format(value) : rateLabel(value)));
   stats.forEach((item, index) => {
     if (item.count) row.cells[index + 1].append(element("small", coverage(item, key)));
   });
-  const delta = values.includes(null) ? null : Math.round((values[1] - values[0]) * 1000) / 10;
-  row.append(element("td", delta === null ? "—" : (delta > 0 ? "+" : "") + number.format(delta) + " п. п."));
+  const delta = values.includes(null) ? null : Math.round((values[1] - values[0]) * (key === "gap" ? 100 : 1000)) / (key === "gap" ? 100 : 10);
+  row.append(element("td", delta === null ? "—" : (delta > 0 ? "+" : "") + number.format(delta) + (key === "gap" ? " балл." : " п. п.")));
 }
 
 function renderComparison() {
   const size = get("pair-size").value, group = get("pair-group").value;
-  const rows = selectedRows().map(scores => scores.filter(row =>
+  const selected = selectedRows().map(scores => scores.filter(row =>
     (!size || row.setting === size) && (!group || row.group === group)));
+  const shared = sharedMatrices(selected, pairData);
+  const paired = get("pair-mode").value === "shared";
+  const unavailable = get("pair-denominator").value === "valid" && pairData.some(data => data.summary);
+  const rows = unavailable ? [[], []] : paired ? (shared ?? [[], []]) : selected;
   const stats = rows.map((subset, i) => pairStats(subset, pairData[i]));
   const empty = stats.some(item => !item.count);
   get("pair-tables").hidden = empty;
   get("pair-sample").textContent = "Матриц в первом прогоне — " + stats[0].count + ", во втором — " + stats[1].count + ".";
-  get("pair-overlap").textContent = empty
-    ? "Для сравнения нужны данные обоих прогонов. Измените размер, тип оценок или метод." : overlapText(rows);
+  get("pair-overlap").textContent = unavailable ? "В архивной сводке нет отдельных ответов для проверки формата."
+    : !shared ? "Для части матриц нет исходных оценок или их контрольных сумм. Проверить совпадение нельзя."
+    : !shared[0].length ? "При этих фильтрах общих матриц нет."
+    : "Общих матриц с одинаковыми оценками — " + new Set(shared[0].map(instanceKey)).size +
+      (paired ? ". Учитываем только их." : ". Учитываем все выбранные матрицы.");
   if (empty) {
     saveComparison();
     return;
@@ -305,7 +323,7 @@ function renderComparison() {
   const sizeBody = pairHeader(get("pair-sizes"), "Размер");
   const sizes = [...new Set(rows.flat().map(row => row.setting))].sort(compareNames);
   for (const setting of sizes) {
-    const bySize = rows.map((subset, i) => pairStats(subset.filter(row => row.setting === setting), pairData[i]));
+    const bySize = rows.map((subset, i) => pairStats(subset.filter(row => row.setting === setting), pairData[i], setting));
     pairRow(sizeBody, setting, bySize, metric.value);
   }
   get("pair-note").textContent = "Под значениями указано число матриц с оценкой из общего числа матриц. «Все три» означает одновременное выполнение EF1, EFX и SD-EF1." +
@@ -314,6 +332,10 @@ function renderComparison() {
 }
 
 function initComparison() {
+  for (const id of ["pair-mode", "pair-denominator"]) {
+    const saved = pairFilters.get(pairControls[id]);
+    if ([...get(id).options].some(option => option.value === saved)) get(id).value = saved;
+  }
   for (const side of pairSides) {
     get("pair-" + side).addEventListener("change", () => {
       get("method-" + side).replaceChildren();
@@ -324,7 +346,7 @@ function initComparison() {
     get("method-" + side).addEventListener("change", updatePairFilters);
   }
   get("pair-kind").addEventListener("change", updatePairMethods);
-  for (const id of ["pair-size", "pair-group", "pair-metric"]) {
+  for (const id of ["pair-size", "pair-group", "pair-metric", "pair-mode", "pair-denominator"]) {
     get(id).addEventListener("change", renderComparison);
   }
   get("pair-retry").addEventListener("click", () => {

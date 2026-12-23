@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from .backends import BackendReply, CodexBackend, ConfiguredBackend
+from .nash import matrix_key
 from .config import ExperimentConfig, ModelConfig
 from .matrices import read_matrix_set
 from .diagnostics import explain_allocations
@@ -82,7 +83,8 @@ def score_record(record, instance, config, reference, evaluation=None):
         if record["backend"].get("error") is not None:
             return None
         try:
-            owners = parse_allocation(record["backend"].get("raw"), instance.setting.n_agents, instance.setting.n_items)
+            owners = parse_allocation(record["backend"].get("raw"), instance.setting.n_agents,
+                                      instance.setting.n_items, variant=record.get("prompt_variant"))
         except ValueError as exc:
             owners, format_error = None, str(exc)
     if source in {"reference", "mnw"} and owners is None:
@@ -93,13 +95,28 @@ def score_record(record, instance, config, reference, evaluation=None):
     elif source == "heuristic":
         method = RR_LABEL if kind == "goods" else MIN_SW_LABEL
     variant = record.get("prompt_variant", LEGACY_PROMPT_VARIANT) if source == "model" else None
-    return {"setting": instance.setting.label, "n_agents": instance.setting.n_agents,
+    backend = record.get("backend", {})
+    usage = backend.get("usage") or {}
+    details = usage.get("completion_tokens_details") or {}
+    initial = backend.get("initial") or {}
+    initial_limit = (record.get("model_config") or {}).get("max_tokens")
+    return {"matrix_id": matrix_key(instance.weights),
+            "retested": bool(initial) if backend else None,
+            "initial_max_tokens": initial_limit,
+            "initial_finish_reason": initial.get("finish_reason"),
+            "initial_prompt_tokens": (initial.get("usage") or {}).get("prompt_tokens"),
+            "initial_output_tokens": (initial.get("usage") or {}).get("completion_tokens"),
+            "final_max_tokens": backend.get("retry_limit") if initial else initial_limit,
+            "setting": instance.setting.label, "n_agents": instance.setting.n_agents,
             "n_items": instance.setting.n_items, "base_id": instance.base_id, "group": instance.group,
             "kind": kind, "source": source, "method": method, "repeat": record["repeat"],
             "prompt_variant": variant,
             "reference_status": reference.status, "reference_certified": reference.certified,
-            "format_error": format_error, "seconds": record.get("backend", {}).get("seconds"),
-            "usage": record.get("backend", {}).get("usage"),
+            "format_error": format_error, "seconds": backend.get("seconds"),
+            "usage": backend.get("usage"), "finish_reason": backend.get("finish_reason"),
+            "prompt_tokens": usage.get("prompt_tokens"),
+            "completion_tokens": usage.get("completion_tokens"),
+            "reasoning_tokens": details.get("reasoning_tokens"),
             **answer_metrics(instance.weights, owners, kind, reference,
                              row_total=config.row_total, atol=config.atol, evaluation=evaluation)}
 
@@ -170,7 +187,7 @@ def _model_calls(config, plan):
     ]
 
 
-def saved_model_replies(config, directory, *, calls=None, matrix_file=None, matrix_hash=None):
+def saved_model_replies(config, directory, *, calls=None, matrix_file=None, matrix_hash=None, include_pending=False):
     """Load finished calls for the same protocol, including replies with format errors."""
     directory = Path(directory)
     manifest = read_json((directory / "manifest.json").read_text(encoding="utf-8"))
@@ -179,7 +196,7 @@ def saved_model_replies(config, directory, *, calls=None, matrix_file=None, matr
     saved_config = ExperimentConfig.from_dict(manifest["config"])
     if replace(saved_config, jobs=config.jobs, output_dir=config.output_dir,
                explain_deviations=config.explain_deviations,
-               explanation_limit=config.explanation_limit) != config:
+               explanation_limit=config.explanation_limit, retry_max_tokens=config.retry_max_tokens) != config:
         raise ValueError("Настройки эксперимента отличаются от сохранённого прогона")
     if calls is None or (matrix_hash is None and "matrices" in manifest):
         if matrix_file is None and "matrices" in manifest:
@@ -204,30 +221,63 @@ def saved_model_replies(config, directory, *, calls=None, matrix_file=None, matr
             raise ValueError(f"Модель или промпт отличаются в сохранённом запросе {position}")
         if (call_dir / "reply.txt").read_text(encoding="utf-8") != metadata["raw"]:
             raise ValueError(f"Сохранённый ответ не совпадает с метаданными запроса {position}")
-        replies[position] = BackendReply(**{key: metadata[key] for key in BackendReply.__dataclass_fields__})
+        first = _read_reply(metadata)
+        retry = call_dir / "retry"
+        if model.backend == "api" and first.finish_reason == "length":
+            if (retry / "metadata.json").is_file():
+                saved = read_json((retry / "metadata.json").read_text(encoding="utf-8"))
+                if saved["error"] is None:
+                    if (ModelConfig(**saved["model_config"]) != replace(model, max_tokens=saved["model_config"]["max_tokens"])
+                            or (retry / "prompt.txt").read_text(encoding="utf-8") != prompt
+                            or (retry / "reply.txt").read_text(encoding="utf-8") != saved["raw"]):
+                        raise ValueError(f"Данные повтора запроса {position} не совпадают")
+                    replies[position] = replace(_read_reply(saved), initial=first.record(),
+                                                retry_limit=saved["model_config"]["max_tokens"])
+                    continue
+            if config.retry_max_tokens and not include_pending:
+                continue
+        replies[position] = first
     return replies
+
+
+def _read_reply(metadata):
+    return BackendReply(**{key: metadata[key] for key in BackendReply.__dataclass_fields__ if key in metadata})
 
 
 def _model_replies(config, calls, backend, directory, reused):
     def call_dir(position):
         return directory / "calls" / f"{position:06d}"
 
+    def pending_retry(model, reply):
+        return (config.retry_max_tokens and model.backend == "api" and reply.error is None
+                and reply.finish_reason == "length" and not reply.initial)
+
+    def invoke(position, prompt, model):
+        folder = call_dir(position)
+        first = reused.get(position) or call(prompt, model, folder)
+        if not pending_retry(model, first):
+            return first
+        final = call(prompt, replace(model, max_tokens=config.retry_max_tokens), folder / "retry")
+        return replace(final, initial=first.record(), retry_limit=config.retry_max_tokens)
+
     if config.jobs == 1:
+        call = backend
         for position, prompt, model in calls:
-            yield prompt, reused[position] if position in reused else backend(prompt, model, call_dir(position))
+            yield prompt, invoke(position, prompt, model)
         return
 
     cancel = Event()
     call = partial(backend, cancel=cancel) if isinstance(backend, (CodexBackend, ConfiguredBackend)) else backend
     pool = ThreadPoolExecutor(max_workers=config.jobs)
-    remaining = (item for item in calls if item[0] not in reused)
+    ready = {p: reused[p] for p, _, m in calls if p in reused and not pending_retry(m, reused[p])}
+    completed = set(ready)
+    remaining = (item for item in calls if item[0] not in completed)
     pending = {}
-    ready = dict(reused)
     failed = False
 
     def refill():
         for position, prompt, model in islice(remaining, config.jobs - len(pending)):
-            pending[pool.submit(call, prompt, model, call_dir(position))] = position
+            pending[pool.submit(invoke, position, prompt, model)] = position
 
     try:
         refill()
@@ -260,7 +310,7 @@ def run_experiment(config=None, *, backend=None, progress=None, resume_from=None
     calls = _model_calls(config, plan)
     reused = {}
     if resume_from is not None:
-        reused = saved_model_replies(config, resume_from, calls=calls, matrix_hash=info["sha256"])
+        reused = saved_model_replies(config, resume_from, calls=calls, matrix_hash=info["sha256"], include_pending=True)
     # Fail before solving baselines if a requested backend is unavailable.
     if config.models and backend is None:
         backend = ConfiguredBackend(config.models)
@@ -270,7 +320,8 @@ def run_experiment(config=None, *, backend=None, progress=None, resume_from=None
     (directory / "matrices.json").write_bytes(content)
     for position in reused:
         call_name = f"{position:06d}"
-        shutil.copytree(Path(resume_from) / "calls" / call_name, directory / "calls" / call_name)
+        shutil.copytree(Path(resume_from) / "calls" / call_name, directory / "calls" / call_name,
+                        ignore=None if reused[position].initial else shutil.ignore_patterns("retry"))
     source_dir = directory / "source"
     source_dir.mkdir()
     hashes = {}
@@ -411,7 +462,7 @@ def analyze_file(path, *, allow_partial=False):
                     raise ValueError("Вариант промпта отличается от плана")
                 saved_model = record.get("model_config")
                 if isinstance(saved_model, dict):
-                    saved_model = {"backend": "codex", "max_tokens": None, **saved_model}
+                    saved_model = {"backend": "codex", "max_tokens": None, "json_mode": False, **saved_model}
                 if record.get("prompt") != expected_prompt or saved_model != model.__dict__:
                     raise ValueError("Промпт или модель отличаются от плана")
                 if record.get("method") != model_method(model.label, variant, config.prompt_variants):
@@ -446,7 +497,18 @@ def compare_saved_run(path, *, output_dir="runs"):
     snapshot = saved.directory / "matrices.json"
     baseline = run_experiment(replace(saved.config, models=(), output_dir=str(output_dir)),
                               matrix_file=snapshot if snapshot.is_file() else None)
-    models = saved.rows[saved.rows["source"] == "model"]
+    models = saved.rows[saved.rows["source"] == "model"].copy()
+    # A legacy journal may have skipped EF1-opt even when the new baseline solved it.
+    refs = baseline.references.set_index(["setting", "group", "base_id", "kind"])
+    for idx, row in models.iterrows():
+        ref = refs.loc[(row.setting, row.group, row.base_id, row.kind)]
+        models.at[idx, "reference_status"] = ref.status
+        models.at[idx, "reference_certified"] = ref.certified
+        gap = None
+        if ref.certified and row.ef1:
+            difference = ref.best_total - row.total if row.kind == "goods" else row.total - ref.best_total
+            gap = max(0.0, difference)
+        models.at[idx, "gap"] = gap
     rows = pd.concat([baseline.rows, models], ignore_index=True)
     provenance = {"kind": "offline_comparison", "source_journal": str((saved.directory / "journal.jsonl").resolve()),
                   "source_sha256": hashlib.sha256((saved.directory / "journal.jsonl").read_bytes()).hexdigest(),

@@ -122,7 +122,7 @@ if 'fork' in sys.argv:
     assert sys.argv[-2:] == ['original-' + position, '-']
     assert (sessions / 'rollout.jsonl').read_text() == 'history ' + position
     assert prompt == 'Почему ты выбрал именно такое распределение?'
-    if position == '000009':
+    if position == '000005':
         sys.exit(12)
     thread = 'branch-' + position
     answer.write_text('Я назначил позицию дважды.', encoding='utf-8')
@@ -147,25 +147,25 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':3,'output_toke
                 result = run_experiment(config, backend=backend)
                 self.assertEqual(result.deviation_report.name, "deviation_explanations.jsonl")
                 first, = map(json.loads, result.deviation_report.read_text().splitlines())
-                self.assertEqual(first["session_id"], "branch-000005")
-                self.assertEqual(first["messages"][1]["content"], "invalid JSON")
+                self.assertEqual(first["session_id"], "branch-000009")
+                self.assertIn("bundles", first["messages"][1]["content"])
                 self.assertEqual(first["messages"][2]["content"], "Почему ты выбрал именно такое распределение?")
                 self.assertEqual(first["messages"][3]["content"], "Я назначил позицию дважды.")
-                self.assertFalse(first["checks"]["valid"])
-                self.assertIn("Нарушен формат ответа", first["reason"])
+                self.assertTrue(first["checks"]["valid"])
+                self.assertIn("Проверка EF1", first["reason"])
                 original = result.directory / "calls" / "000005" / "sessions" / "rollout.jsonl"
                 self.assertEqual(original.read_text(), "history 000005")
                 journal = result.directory / "journal.jsonl"
                 scored = result.directory / "results.csv"
                 before = journal.read_bytes(), scored.read_bytes()
                 replayed = analyze_file(result.directory)
-                failed = explain_allocations(replayed, trial=9, backend=backend)
+                failed = explain_allocations(replayed, trial=5, backend=backend)
                 self.assertNotEqual(failed, result.deviation_report)
                 failure, = map(json.loads, failed.read_text().splitlines())
                 self.assertIn("кодом 12", failure["error"])
-                self.assertTrue(failure["checks"]["valid"])
+                self.assertFalse(failure["checks"]["valid"])
                 self.assertFalse(failure["checks"]["ef1"])
-                self.assertIn("Проверка EF1 не пройдена", failure["reason"])
+                self.assertIn("Нарушен формат ответа", failure["reason"])
                 self.assertEqual(len(failure["messages"]), 3)
                 self.assertTrue(replayed.complete)
                 self.assertTrue(replayed.rows.equals(result.rows))

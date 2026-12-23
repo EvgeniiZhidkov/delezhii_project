@@ -47,6 +47,7 @@ class ModelConfig:
     timeout: float = 180.0
     backend: str = "codex"
     max_tokens: int | None = None
+    json_mode: bool = False
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not self.label.strip():
@@ -61,6 +62,8 @@ class ModelConfig:
             raise ValueError("Неизвестный reasoning_effort")
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("timeout должен быть положительным и конечным")
+        if not isinstance(self.json_mode, bool) or (self.json_mode and self.backend != "api"):
+            raise ValueError("json_mode — логический параметр DeepSeek API")
         if self.max_tokens is not None:
             if self.backend != "api":
                 raise ValueError("max_tokens поддерживается только для DeepSeek API")
@@ -86,14 +89,23 @@ class ExperimentConfig:
     prompt_variants: tuple[str, ...] = ("ef1_welfare",)
     jobs: int = 1
     explain_deviations: bool = False
-    explanation_limit: int = 5
+    explanation_limit: int | None = 5
+    retry_max_tokens: int | None = None
     kinds: tuple[str, ...] = ("goods", "chores")
 
     def __post_init__(self):
         positive_int(self.n_base, "n_base")
         positive_int(self.repeats, "repeats")
         positive_int(self.jobs, "jobs")
-        positive_int(self.explanation_limit, "explanation_limit")
+        if self.explanation_limit is not None:
+            positive_int(self.explanation_limit, "explanation_limit")
+        if self.retry_max_tokens is not None:
+            positive_int(self.retry_max_tokens, "retry_max_tokens")
+            if self.retry_max_tokens > 393216 or any(
+                m.backend == "api" and self.retry_max_tokens <= (m.max_tokens or 65536)
+                for m in self.models
+            ):
+                raise ValueError("retry_max_tokens должен превышать исходный лимит и быть не больше 393216")
         if type(self.explain_deviations) is not bool:
             raise ValueError("explain_deviations: ожидается логическое значение")
         kinds = self.kinds

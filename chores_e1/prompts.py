@@ -11,9 +11,14 @@ PROMPT_VERSION = "e1-paired-v2"
 LEGACY_PROMPT_VERSION = "e1-paired-v1"
 LEGACY_PROMPT_VARIANT = "ef1_welfare"
 CHECKED_PROMPT_VARIANT = "free_check"
+SHORT_PROMPT = "free_check_short"
+COMPACT_PROMPT = "free_check_compact"
+FREE_VARIANTS = ("free", CHECKED_PROMPT_VARIANT, SHORT_PROMPT, COMPACT_PROMPT)
 PROMPT_VARIANTS = {
     "free": "Без метрики",
     CHECKED_PROMPT_VARIANT: "Без метрики · самопроверка",
+    SHORT_PROMPT: "Самопроверка · номера получателей",
+    COMPACT_PROMPT: "Самопроверка · короткая таблица",
     "ef1": "EF1",
     "prop": "PROP",
     "welfare": "SW/C",
@@ -95,12 +100,41 @@ def _goal(kind, variant, row_total, n_agents):
     )
 
 
+def _short_prompt(values, kind, row_total, variant):
+    n, m = values.shape
+    task = ("блага. Больше баллов лучше." if kind == "goods" else
+            "обязанности. Меньше затрат лучше.")
+    rows = "\n".join(" ".join(f"{x:g}" for x in row) for row in values)
+    instruction = (
+        f"Справедливо распредели неделимые {task}\n"
+        f"Строки — участники 1–{n}, столбцы — предметы 1–{m}. "
+        f"Оценка набора = {row_total:g} × сумма его весов / сумма строки участника.\n"
+        f"{rows}\n"
+        "Назначь каждый предмет ровно одному участнику. "
+        "Участник может ничего не получить. Проверь оценки и справедливость, исправь ошибки.\n"
+        "Верни только JSON без пояснений, вычислений и Markdown. "
+    )
+    if variant == SHORT_PROMPT:
+        return instruction + (
+            f'Единственное поле "owners" — массив из {m} целых чисел от 1 до {n} без кавычек. '
+            'Элемент j — номер получателя предмета из столбца j. '
+            'Пример для одного предмета: {"owners":[1]}.'
+        )
+    return instruction + (
+        f'Два поля. "status" — строка "allocation". "bundles" — объект с ключами A1–A{n}. '
+        f'Для каждого ключа укажи массив строк с ID предметов G1–G{m}, пустой набор — []. '
+        'Пример для одного участника и одного предмета: {"status":"allocation","bundles":{"A1":["G1"]}}.'
+    )
+
+
 def make_prompt(weights, kind, *, row_total=100.0, variant=LEGACY_PROMPT_VARIANT):
     validate_kind(kind)
     if variant not in PROMPT_VARIANTS:
         raise ValueError(f"Неизвестный вариант промпта: {variant}")
     values = validate_weights(weights)
     n, m = values.shape
+    if variant in (SHORT_PROMPT, COMPACT_PROMPT):
+        return _short_prompt(values, kind, row_total, variant)
     agents, items = [f"A{i+1}" for i in range(n)], [f"G{g+1}" for g in range(m)]
     table = "\n".join(agent + " | " + " | ".join(f"{v:g}" for v in row)
                       for agent, row in zip(agents, values))
@@ -130,10 +164,19 @@ def make_prompt(weights, kind, *, row_total=100.0, variant=LEGACY_PROMPT_VARIANT
     )
 
 
-def parse_allocation(raw, n_agents, n_items):
+def parse_allocation(raw, n_agents, n_items, *, variant=LEGACY_PROMPT_VARIANT):
     if not isinstance(raw, str):
         raise ValueError("Пустой или нетекстовый ответ")
     answer = read_json(raw)
+    if variant == SHORT_PROMPT:
+        if not isinstance(answer, dict) or set(answer) != {"owners"}:
+            raise ValueError("Ожидается только поле owners")
+        owners = answer["owners"]
+        if not isinstance(owners, list) or len(owners) != n_items:
+            raise ValueError(f"В owners должно быть ровно {n_items} номеров получателей")
+        if any(type(x) is not int or not 1 <= x <= n_agents for x in owners):
+            raise ValueError(f"В owners допустимы только целые числа от 1 до {n_agents}")
+        return np.asarray(owners, dtype=int) - 1
     if not isinstance(answer, dict) or set(answer) != {"status", "bundles"} or answer["status"] != "allocation":
         raise ValueError("Ожидаются ровно status=allocation и bundles")
     agents = [f"A{i+1}" for i in range(n_agents)]

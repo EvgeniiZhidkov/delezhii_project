@@ -259,7 +259,7 @@ function coverage(entry, key) {
 
 function scoreCell(entry, key) {
   const value = entry.values[key];
-  const cell = element("td", key === "total" && value != null ? number.format(value) : rateLabel(value));
+  const cell = element("td", ["total", "gap"].includes(key) && value != null ? number.format(value) : rateLabel(value));
   cell.append(element("small", coverage(entry, key), "coverage"));
   return cell;
 }
@@ -315,7 +315,7 @@ function table(entries, kind) {
     const method = element("th");
     method.scope = "row";
     method.append(methodTitle(entry, kind));
-    row.append(method, ...["ef1", "efx", "sd_ef1", "all_fair", "po", "mms", "total"].map(key => scoreCell(entry, key)));
+    row.append(method, ...["valid", "ef1", "efx", "sd_ef1", "all_fair", "po", "mms", "total", "gap"].map(key => scoreCell(entry, key)));
     return row;
   });
 }
@@ -347,7 +347,7 @@ const groupLabels = {
   no_ef: "No EF (no_ef)",
   no_efx: "No EFX (no_efx)",
 };
-const fields = [...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "mnw", "total"];
+const fields = ["valid", "gap", ...Object.keys(metrics), "ef1", "efx", "efx_sd_ef1", "all_fair", "mnw", "total"];
 const compareNames = new Intl.Collator("ru", { numeric: true }).compare;
 const catalogueFile = document.currentScript.dataset.results || "data.json";
 const runNamePattern = /^e1_([^_]+)_(\d+)matri(?:x|ces)_(.+)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_([a-f\d]+)$/;
@@ -398,6 +398,8 @@ function archiveMetadata(id, files, { kinds = [], heuristic }) {
   let scenario = "Model";
   if (summary || tags.includes("no-ef")) scenario = "No EF";
   else if (tags.includes("no-efx")) scenario = "No EFX";
+  else if (tags.includes("free-check-short")) scenario = "Самопроверка · номера получателей";
+  else if (tags.includes("free-check-compact")) scenario = "Самопроверка · короткая таблица";
   else if (id === combinedChores || tags.includes("free-check")) scenario = "Free + Self-check";
   else if (tags.includes("free")) scenario = "Free";
   else if (tags.includes("ef1-welfare")) scenario = "EF1 + Welfare";
@@ -673,15 +675,13 @@ async function loadScalingRows(run) {
     ? { ...row, method: modelLabel(row.method, data) } : row);
 }
 
-function summarize(rows, data = activeData) {
+function summarize(rows, data = activeData, validOnly = false) {
   const count = new Set(rows.map(instanceKey)).size;
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
     const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
-      ({ ...averages(repeats), base_id: repeats[0].base_id, setting: repeats[0].setting }));
-    // Match radar_table: average repeats, then groups sharing a base, then bases.
-    const bases = [...groupBy(instances, row => JSON.stringify([row.setting, row.base_id])).values()].map(averages);
-    const values = Object.fromEntries(fields.map(key =>
-      [key, average(Object.hasOwn(metrics, key) && !["po", "mms", "sd_ef1"].includes(key) ? bases : instances, key)]));
+      ({ ...averages(validOnly ? repeats.filter(row => numeric(row.valid) === 1) : repeats),
+        valid: average(repeats, "valid") }));
+    const values = averages(instances);
     const isModel = scores[0].source === "model";
     const label = isModel ? modelLabel(method, data) : method;
     // Coverage counts distinct matrices, before averaging groups within a base.
@@ -802,7 +802,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   const scores = element("table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
-    "EF1", "EFX", "SD-EF1", "Все три", "PO", "MMS", kind === "goods" ? "Полезность" : "Затраты"]) {
+    "Формат", "EF1", "EFX", "SD-EF1", "Все три", "PO", "MMS", kind === "goods" ? "Полезность" : "Затраты", "Разрыв с EF1-opt"]) {
     const cell = element("th", label);
     cell.scope = "col";
     if (label === "Все три") cell.title = "EF1, EFX и SD-EF1";
@@ -855,7 +855,7 @@ function renderInteractive() {
     : "По выбранным фильтрам дележей нет. Измените выбор или сбросьте фильтры.";
   showRateDescription(kind);
   const axes = get("extended").checked ? extendedAxes : paperAxes;
-  const entries = summarize(rows);
+  const entries = summarize(rows, activeData, get("valid-only").checked);
   const hasReference = entries.some(entry => entry.method === "EF1-opt (exact)");
   get("reference").parentElement.hidden = !hasReference;
   const shown = entries.filter(entry => get("reference").checked || entry.method !== "EF1-opt (exact)" || entries.length === 1);
@@ -1306,6 +1306,7 @@ if (page === "run") {
     }
     renderInteractive();
   });
+  get("valid-only").addEventListener("change", renderInteractive);
   rate.addEventListener("change", () => {
     showRateDescription(visibleKind);
     for (const [name, entries] of Object.entries(visible)) {

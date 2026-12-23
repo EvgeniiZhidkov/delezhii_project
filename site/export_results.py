@@ -7,14 +7,15 @@ from pathlib import Path
 
 
 RESULT_COLUMNS = (
-    "setting", "n_agents", "n_items", "base_id", "group", "kind", "source", "method",
-    "repeat", "prompt_variant", "valid", "ef1", "d", "envy", "total", "gap",
+    "setting", "n_agents", "n_items", "matrix_id", "base_id", "group", "kind", "source", "method",
+    "repeat", "prompt_variant", "reference_origin", "valid", "ef1", "d", "envy", "total", "gap",
     "sd_ef", "sd_ef1", "efx_sd_ef1", "all_fair", "sd_envy", "sd_d", "sd_ef_pairs", "sd_ef1_pairs",
     "wrong_side_only", "goods_rule_only", "prop", "ef", "efx", "mms", "po", "mnw", "prop1",
     "prop_alpha", "ef_alpha", "ef1_alpha", "mms_alpha", "po_alpha", "sw_ratio",
     "nw_ratio", "nw_ratio_lower", "efx_alpha", "prop1_alpha",
+    "finish_reason", "prompt_tokens", "completion_tokens", "reasoning_tokens",
     "initial_valid", "initial_ef1", "initial_finish_reason", "initial_max_tokens",
-    "initial_output_tokens", "retested", "final_finish_reason", "final_max_tokens", "final_output_tokens",
+    "initial_prompt_tokens", "initial_output_tokens", "retested", "final_finish_reason", "final_max_tokens", "final_output_tokens",
 )
 TRIAL_COLUMNS = ("setting", "base_id", "group", "kind", "method", "repeat")
 JOINT_METRICS = {"efx_sd_ef1": ("efx", "sd_ef1"), "all_fair": ("ef1", "efx", "sd_ef1")}

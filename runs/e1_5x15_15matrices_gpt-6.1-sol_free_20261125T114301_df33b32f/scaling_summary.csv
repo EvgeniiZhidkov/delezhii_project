@@ -71,3 +71,27 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected,low,high
 5×15,5,15,Round-Robin,chores,mnw,,0,15,,
 5×15,5,15,MinSW,chores,mnw,,0,15,,
 5×15,5,15,Codex · Без метрики,chores,mnw,,0,15,,
+5×15,5,15,EF1-opt (exact),goods,ef1_alpha,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),goods,sw_ratio,0.9796812755531829,15,15,0.9741391581263127,0.9875182726549431
+5×15,5,15,EF1-opt (exact),goods,sd_ef1,0.0,15,15,0.0,0.0
+5×15,5,15,EF1-opt (exact),goods,efx_alpha,0.7413702978410583,15,15,0.7222613620401231,0.770511304492651
+5×15,5,15,EF1-opt (exact),goods,efx,0.06666666666666667,15,15,0.0,0.20000000000000004
+5×15,5,15,EF1-opt (exact),goods,nw_ratio_lower,0.9594392935078976,15,15,0.9546684595469376,0.9656497867271515
+5×15,5,15,EF1-opt (exact),goods,ef_alpha,0.6450494592802122,15,15,0.6217706562200553,0.6736657868085795
+5×15,5,15,EF1-opt (exact),goods,ef1,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),goods,nw_ratio,0.9676183423999744,15,15,0.962319973115069,0.9735265865177972
+5×15,5,15,EF1-opt (exact),goods,po,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),goods,mms,0.3333333333333333,15,15,0.0,0.6
+5×15,5,15,EF1-opt (exact),goods,mnw,0.0,15,15,0.0,0.0
+5×15,5,15,EF1-opt (exact),chores,ef1_alpha,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),chores,sw_ratio,0.9902033538155622,15,15,0.9863177249353363,0.9964273352749057
+5×15,5,15,EF1-opt (exact),chores,sd_ef1,0.0,15,15,0.0,0.0
+5×15,5,15,EF1-opt (exact),chores,efx_alpha,0.7572619300047029,15,15,0.7435156863471993,0.7654371112168427
+5×15,5,15,EF1-opt (exact),chores,efx,0.2,15,15,0.0,0.4000000000000001
+5×15,5,15,EF1-opt (exact),chores,nw_ratio_lower,,0,15,,
+5×15,5,15,EF1-opt (exact),chores,ef_alpha,0.6412526079390264,15,15,0.5769084255379152,0.6969265071606209
+5×15,5,15,EF1-opt (exact),chores,ef1,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),chores,nw_ratio,,0,15,,
+5×15,5,15,EF1-opt (exact),chores,po,1.0,15,15,1.0,1.0
+5×15,5,15,EF1-opt (exact),chores,mms,0.4666666666666667,15,15,0.4000000000000001,0.6
+5×15,5,15,EF1-opt (exact),chores,mnw,,0,15,,

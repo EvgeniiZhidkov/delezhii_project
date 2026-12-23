@@ -24,13 +24,15 @@
     <div class="pair-filters">
       <label class="field">Что распределяем<select id="pair-kind"></select></label>
       <label class="field">Участники × предметы<select id="pair-size"></select></label>
+      <label class="field">Выборка<select id="pair-mode"><option value="all">Все матрицы</option><option value="shared">Только общие матрицы</option></select></label>
+      <label class="field">Какие ответы учитывать<select id="pair-denominator"><option value="all">Все ответы</option><option value="valid">Корректные распределения</option></select></label>
       <label class="field">Как заданы оценки<select id="pair-group"></select></label>
     </div>
     <p id="pair-sample" role="status"></p>
     <p id="pair-overlap" class="chart-note"></p>
     <div id="pair-tables" hidden>
       <h2>Показатели</h2>
-      <p class="chart-note">Из результата второго прогона вычитаем результат первого. Разницу в процентных пунктах считаем до округления. Прочерк означает, что данных нет.</p>
+      <p class="chart-note">Из результата второго прогона вычитаем результат первого. Разницу считаем до округления. Доли сравниваем в процентных пунктах, разрыв с EF1-opt — в баллах. Строка «Формат» всегда учитывает все ответы. Прочерк означает, что данных нет.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Сравнение показателей">
         <table class="pair-table" id="pair-metrics"></table>
       </div>

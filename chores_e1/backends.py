@@ -32,6 +32,9 @@ class BackendReply:
     error: str | None = None
     resolved_models: list[str] = field(default_factory=list)
     session_id: str | None = None
+    finish_reason: str | None = None
+    initial: dict | None = None
+    retry_limit: int | None = None
 
     def record(self):
         return asdict(self)
@@ -321,6 +324,8 @@ class DeepSeekBackend:
             payload = {"model": model.model, "messages": messages}
             if model.reasoning_effort:
                 payload["reasoning_effort"] = model.reasoning_effort
+            if model.json_mode and original_call is None:
+                payload["response_format"] = {"type": "json_object"}
             if model.max_tokens is not None:
                 payload["max_tokens"] = model.max_tokens
             request = Request(DEEPSEEK_API_URL, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -365,7 +370,8 @@ class DeepSeekBackend:
         except RuntimeError as exc:
             reply.error = str(exc)
         reply.seconds = time.monotonic() - started
-        metadata = {"model_config": asdict(model), "url": DEEPSEEK_API_URL, "finish_reason": finish_reason,
+        reply.finish_reason = finish_reason
+        metadata = {"model_config": asdict(model), "url": DEEPSEEK_API_URL,
                     **reply.record()}
         (call_dir / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         return reply

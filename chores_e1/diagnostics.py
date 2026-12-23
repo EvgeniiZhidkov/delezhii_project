@@ -11,7 +11,7 @@ from tempfile import mkdtemp
 
 from .backends import ConfiguredBackend
 from .config import ModelConfig, positive_int
-from .prompts import CHECKED_PROMPT_VARIANT, read_json
+from .prompts import FREE_VARIANTS, read_json
 
 
 CASE_FIELDS = ("setting", "group", "base_id", "kind", "method", "repeat")
@@ -23,7 +23,7 @@ def _reason(row, atol):
     variant = row.get("prompt_variant")
     if not row["valid"]:
         return "Нарушен формат ответа. " + row["format_error"]
-    if variant in {"free", CHECKED_PROMPT_VARIANT, "ef1", "ef1_welfare"} and not row["ef1"]:
+    if variant in {*FREE_VARIANTS, "ef1", "ef1_welfare"} and not row["ef1"]:
         return f"Проверка EF1 не пройдена, приближение к EF1 равно {row['ef1_alpha']:.3f}."
     if variant == "ef1_welfare" and (row.get("gap") or 0) > atol:
         return f"Разница с точным ориентиром EF1-opt по сумме баллов равна {row['gap']:.3f}."
@@ -51,7 +51,8 @@ def _cases(result, trial):
             if row is None:
                 continue
             response = record["backend"].get("raw")
-            if trial is None and (not isinstance(response, str) or not response.strip()):
+            if trial is None and (not row["valid"] or record["backend"].get("finish_reason") == "length"
+                                  or not isinstance(response, str) or not response.strip()):
                 continue
             reason = _reason(row, result.config.atol)
             if reason or trial is not None:
@@ -66,7 +67,8 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
     """Write a separate JSONL transcript for selected trials from a scored run."""
     if limit is None:
         limit = result.config.explanation_limit
-    positive_int(limit, "limit")
+    if limit is not None:
+        positive_int(limit, "limit")
     if trial is not None:
         positive_int(trial, "trial")
     cases = list(islice(_cases(result, trial), limit))
@@ -84,6 +86,9 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
         for position, record, row, reason in cases:
             original = result.directory / "calls" / f"{position:06d}"
             output = folder / "calls" / original.name
+            retried = bool(record["backend"].get("initial"))
+            if retried:
+                original = original / "retry"
             explanation = session_id = usage = seconds = error = None
             try:
                 if backend is None:
@@ -109,6 +114,7 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
             if explanation is not None:
                 messages.append({"role": "assistant", "content": explanation})
             entry = {
+                "attempt": 2 if retried else 1, "is_final": True, "prompted_ef1": False,
                 "trial": position, "key": record["key"],
                 **{key: record[key] for key in CASE_FIELDS},
                 "prompt_variant": row.get("prompt_variant"), "reason": reason,

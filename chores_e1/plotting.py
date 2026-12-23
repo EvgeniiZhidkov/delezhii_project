@@ -6,7 +6,7 @@ import numpy as np
 from .analysis import paired_differences, summarize
 from .data import row_shares
 from .matrices import load_matrices
-from .prompts import CHECKED_PROMPT_VARIANT
+from .prompts import FREE_VARIANTS
 
 GROUP_LABEL = {"paper": "Статья", "uniform": "1–10", "no_ef": "Без EF", "no_efx": "Без EFX для обязанностей"}
 
@@ -110,8 +110,8 @@ SCALING_METRICS = {
 PAPER_SCALING_METRICS = ("ef1_alpha", "sw_ratio", "sd_ef1", "efx_alpha", "efx", "nw_ratio_lower")
 
 
-def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
-    """Means after repeats, then equal group weights, then base matrices.
+def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None, valid_only=False):
+    """Average repeats within each matrix, then weight observed matrices equally.
 
     PO, MMS and SD-EF1 use the fraction of checked instances after repeat averaging.
     n_defined/expected expose missing exact benchmarks instead of replacing
@@ -119,7 +119,7 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
     """
     from .analysis import _interval, per_instance
     import pandas as pd
-    base = per_instance(result.rows).reset_index()
+    base = per_instance(result.rows, valid_only=valid_only).reset_index()
     if group is not None:
         if group not in result.config.groups:
             raise ValueError(f"Неизвестная группа: {group}")
@@ -127,6 +127,7 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
     if n_boot is not None:
         draws = np.random.default_rng(result.config.seed + 1).integers(
             result.config.n_base, size=(n_boot, result.config.n_base))
+    expected = base.drop_duplicates(["setting", "kind", "group", "base_id"]).groupby(["setting", "kind"]).size()
     records = []
     for key, frame in base.groupby(["setting", "method", "kind"], sort=False):
         means = frame.groupby("base_id")[list(metrics)].mean()
@@ -134,13 +135,13 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
         for metric in metrics:
             defined = int(frame[metric].notna().sum())
             # For exact rates give each observed matrix equal weight, even with missing checks.
-            mean = frame[metric].mean() if metric in {"po", "mms", "sd_ef1"} else means[metric].mean()
+            mean = frame[metric].mean()
             row = {**record, "metric": metric, "mean": mean,
-                   "n_defined": defined, "n_expected": len(frame)}
+                   "n_defined": defined, "n_expected": int(expected[key[0], key[2]])}
             if n_boot is not None:
                 base_ids = range(result.config.n_base)
                 _, low, high, _ = _interval(means[metric].reindex(base_ids), draws)
-                if metric in {"po", "mms", "sd_ef1"} and 0 < defined < len(frame) and means[metric].count() >= 2:
+                if 0 < defined < row["n_expected"] and means[metric].count() >= 2:
                     # Resample whole bases but weight each by its observed matrix count.
                     totals = frame.groupby("base_id")[metric].agg(["sum", "count"]).reindex(base_ids, fill_value=0)
                     sums, counts = totals.to_numpy()[draws].sum(axis=1).T
@@ -211,7 +212,7 @@ def plot_scaling(result, *, group=None, paper=False, stats=None):
         return {}
     if paper and result.config.models:
         rows = result.rows
-        free_prompts = rows["prompt_variant"].isin(("free", CHECKED_PROMPT_VARIANT))
+        free_prompts = rows["prompt_variant"].isin(FREE_VARIANTS)
         other_prompts = rows.loc[(rows["source"] == "model") & ~free_prompts, "method"]
         stats = stats[~stats["method"].isin(other_prompts)]
     methods = stats["method"].unique()

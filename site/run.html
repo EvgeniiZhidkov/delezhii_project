@@ -64,9 +64,11 @@
                   </select>
                 </label>
                 <label><input type="checkbox" id="extended"> Дополнительные оси радаров</label>
+                <label><input type="checkbox" id="valid-only"> Считать метрики только по корректным распределениям</label>
                 <label><input type="checkbox" id="reference"> Показать результат EF1-opt</label>
               </div>
             </div>
+            <p class="chart-note">«Формат» показывает долю ответов с корректным распределением среди всех ответов. По умолчанию ошибка формата считается провалом проверки. Разрыв с EF1-opt измеряется в баллах только для дележей с EF1 и подтверждённым оптимумом.</p>
             <p class="chart-note" id="rate-description"></p>
             <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
               <h2 id="model-title">Модель</h2>

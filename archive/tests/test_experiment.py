@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 from threading import Event
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -37,9 +38,9 @@ class ReferenceTests(unittest.TestCase):
 
     def test_large_reference_never_enumerates_without_budget(self):
         result = exact_reference(np.ones((3, 7)), "chores", ReferenceConfig(max_allocations=1000))
-        self.assertFalse(result.certified)
-        self.assertEqual(result.status, "skipped")
-        self.assertIsNone(result.owners)
+        self.assertTrue(result.certified)
+        self.assertEqual(result.method, "milp")
+        self.assertEqual(len(result.owners), 7)
 
     def test_skipped_reference_does_not_define_efficiency_gap(self):
         from chores_e1.reference import ReferenceResult
@@ -231,7 +232,8 @@ class ReplayTests(unittest.TestCase):
             path.write_text("\n".join(json.dumps(record) for record in records) + "\n")
             pd.testing.assert_frame_equal(result.rows, analyze_file(path).rows)
 
-    def test_skipped_reference_keeps_algorithms_and_replay(self):
+    @patch("chores_e1.reference.solve_ef1", return_value=None)
+    def test_skipped_reference_keeps_algorithms_and_replay(self, _solver):
         with tempfile.TemporaryDirectory() as temporary:
             config = ExperimentConfig(n_base=1, groups=("uniform",), output_dir=temporary,
                                       reference=ReferenceConfig(max_allocations=1))

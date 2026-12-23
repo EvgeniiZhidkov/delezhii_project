@@ -62,7 +62,7 @@ def backfill(folder, filename="public_results.csv", *, metric="po"):
                 raw = json.dumps({"status": "allocation", "bundles": record["bundles"]})
                 owners = parse_allocation(raw, n, m)
             elif record["source"] == "model":
-                owners = parse_allocation(record["backend"]["raw"], n, m)
+                owners = parse_allocation(record["backend"]["raw"], n, m, variant=record.get("prompt_variant"))
             else:
                 owners = record["owners"]
             allocation = weights, tuple(map(int, owners)), record["kind"]

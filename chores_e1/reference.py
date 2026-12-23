@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 import time
 import numpy as np
 
+from .ef1_opt import lookup_ef1, solve_ef1
 from .config import ReferenceConfig
 from .data import row_shares, validate_weights
 from .metrics import allocation_scores, validate_kind
@@ -45,9 +46,15 @@ def exact_reference(weights, kind, config=None, *, row_total=100.0, atol=1e-9):
     weights = validate_weights(weights)
     n, m = weights.shape
     total = n ** m
-    if total > config.max_allocations:
-        return ReferenceResult("enumerate", "skipped", message=f"{total} > max_allocations={config.max_allocations}")
     started = time.perf_counter()
+    if total > config.max_allocations:
+        owners = lookup_ef1(weights, kind) or solve_ef1(weights, kind, atol=atol)
+        elapsed = time.perf_counter() - started
+        if owners is not None:
+            checked = allocation_scores(weights, owners, kind, row_total=row_total, atol=atol)
+            if checked["d"][0] <= atol:
+                return ReferenceResult("milp", "optimal", owners, 0.0, float(checked["total"][0]), True, elapsed)
+        return ReferenceResult("milp", "skipped", seconds=elapsed, message="Оптимум EF1 не подтверждён")
     # Store only two scalars per assignment. Peak bundle memory depends on chunk_size.
     all_d, all_total = np.empty(total), np.empty(total)
     start = 0

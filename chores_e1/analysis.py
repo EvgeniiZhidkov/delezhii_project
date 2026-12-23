@@ -9,13 +9,15 @@ from .metrics import METRICS
 BASE_KEYS = ["setting", "method", "kind", "group", "base_id"]
 
 
-def per_instance(rows):
+def per_instance(rows, *, valid_only=False):
     if rows.empty:
         return pd.DataFrame()
     numeric = rows.copy()
     if "nw_ratio_lower" not in numeric:
         numeric["nw_ratio_lower"] = numeric["nw_ratio"]  # older exports contain exact values only
     numeric[list(METRICS)] = numeric[list(METRICS)].astype(float)
+    if valid_only:
+        numeric.loc[numeric.valid != 1, [k for k in METRICS if k != "valid"]] = np.nan
     return numeric.groupby(BASE_KEYS, sort=False)[list(METRICS)].mean()
 
 
@@ -35,9 +37,9 @@ def _interval(values, draws):
     return mean, float(low), float(high), int(finite.sum())
 
 
-def summarize(rows, *, n_base=None, seed=42, n_boot=3000):
-    """Invalid answers enter valid/EF1/SD rates as zero; other metrics stay undefined."""
-    base = per_instance(rows)
+def summarize(rows, *, n_base=None, seed=42, n_boot=3000, valid_only=False):
+    """Keep format coverage on all attempts even when filtering fairness scores."""
+    base = per_instance(rows, valid_only=valid_only)
     if base.empty:
         return pd.DataFrame()
     if type(n_boot) is not int or n_boot < 1:
@@ -56,11 +58,11 @@ def summarize(rows, *, n_base=None, seed=42, n_boot=3000):
     return pd.DataFrame(records)
 
 
-def paired_differences(rows, *, metric="ef1", n_base=None, seed=42, n_boot=3000):
+def paired_differences(rows, *, metric="ef1", n_base=None, seed=42, n_boot=3000, valid_only=False):
     """Compute chores−goods within an instance before averaging and resampling."""
     if metric not in METRICS:
         raise ValueError(f"Неизвестная метрика: {metric}")
-    base = per_instance(rows)
+    base = per_instance(rows, valid_only=valid_only)
     if base.empty:
         return pd.DataFrame()
     n_base = n_base if n_base is not None else int(rows["base_id"].max()) + 1
@@ -78,8 +80,8 @@ def paired_differences(rows, *, metric="ef1", n_base=None, seed=42, n_boot=3000)
     return pd.DataFrame(records)
 
 
-def summary_table(rows):
-    base = per_instance(rows)
+def summary_table(rows, *, valid_only=False):
+    base = per_instance(rows, valid_only=valid_only)
     if base.empty:
         return base
     table = base.groupby(level=BASE_KEYS[:-1], sort=False).mean()
