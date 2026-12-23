@@ -1,0 +1,8 @@
+{"schema":1,"inputs":{"settings":["3×6"],"groups":["paper","uniform","r=2","r=5","r=10"],"n_base":1,"seed":20261109,"paper_lambda":20},"sha256":"79736cd53280232bbadc5f1d36a6fbeb1ea0a162729b432f6f114ba464d55968",
+"matrices":[
+{"setting":"3×6","base_id":0,"group":"paper","weights":[[10,71,133,52,29,110],[8,39,78,44,19,67],[10,62,116,63,13,97]]},
+{"setting":"3×6","base_id":0,"group":"uniform","weights":[[3,7,7,8,9,3],[1,6,9,8,5,10],[8,9,10,7,5,2]]},
+{"setting":"3×6","base_id":0,"group":"r=2","weights":[[2,1,1,1,1,2],[2,1,2,1,2,2],[1,1,2,1,1,2]]},
+{"setting":"3×6","base_id":0,"group":"r=5","weights":[[5,1,1,1,1,5],[5,1,5,1,5,5],[1,1,5,1,1,5]]},
+{"setting":"3×6","base_id":0,"group":"r=10","weights":[[10,1,1,1,1,10],[10,1,10,1,10,10],[1,1,10,1,1,10]]}
+]}

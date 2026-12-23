@@ -22,7 +22,7 @@ import pandas as pd
 
 from .backends import BackendReply, CodexBackend, ConfiguredBackend
 from .config import ExperimentConfig, ModelConfig
-from .data import generate_instances
+from .matrices import read_matrix_set
 from .diagnostics import explain_allocations
 from .evaluation import build_evaluation
 from .metrics import allocation_scores, answer_metrics
@@ -173,7 +173,7 @@ def _model_calls(config, plan):
     ]
 
 
-def saved_model_replies(config, directory, *, calls=None):
+def saved_model_replies(config, directory, *, calls=None, matrix_file=None, matrix_hash=None):
     """Load finished calls for the same protocol, including replies with format errors."""
     directory = Path(directory)
     manifest = read_json((directory / "manifest.json").read_text(encoding="utf-8"))
@@ -184,8 +184,15 @@ def saved_model_replies(config, directory, *, calls=None):
                explain_deviations=config.explain_deviations,
                explanation_limit=config.explanation_limit) != config:
         raise ValueError("Настройки эксперимента отличаются от сохранённого прогона")
-    if calls is None:
-        calls = _model_calls(config, trial_plan(config, generate_instances(config)))
+    if calls is None or (matrix_hash is None and "matrices" in manifest):
+        if matrix_file is None and "matrices" in manifest:
+            matrix_file = directory / "matrices.json"
+        instances, _, info = read_matrix_set(config, matrix_file)
+        matrix_hash = info["sha256"]
+        if calls is None:
+            calls = _model_calls(config, trial_plan(config, instances))
+    if "matrices" in manifest and manifest["matrices"]["sha256"] != matrix_hash:
+        raise ValueError("Матрицы отличаются от сохранённого прогона")
     replies = {}
     for position, prompt, model in calls:
         call_dir = directory / "calls" / f"{position:06d}"
@@ -245,18 +252,25 @@ def _model_replies(config, calls, backend, directory, reused):
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def run_experiment(config=None, *, backend=None, progress=None, resume_from=None):
+def run_experiment(config=None, *, backend=None, progress=None, resume_from=None, matrix_file=None):
     config = config or ExperimentConfig()
-    instances = generate_instances(config)
+    if resume_from is not None and matrix_file is None:
+        snapshot = Path(resume_from) / "matrices.json"
+        if snapshot.exists():
+            matrix_file = snapshot
+    instances, content, info = read_matrix_set(config, matrix_file)
     plan = list(trial_plan(config, instances))
     calls = _model_calls(config, plan)
-    reused = saved_model_replies(config, resume_from, calls=calls) if resume_from is not None else {}
+    reused = {}
+    if resume_from is not None:
+        reused = saved_model_replies(config, resume_from, calls=calls, matrix_hash=info["sha256"])
     # Fail before solving baselines if a requested backend is unavailable.
     if config.models and backend is None:
         backend = ConfiguredBackend(config.models)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
     directory = Path(config.output_dir) / run_directory_name(config, timestamp, uuid4().hex[:8])
     directory.mkdir(parents=True, exist_ok=False)
+    (directory / "matrices.json").write_bytes(content)
     for position in reused:
         call_name = f"{position:06d}"
         shutil.copytree(Path(resume_from) / "calls" / call_name, directory / "calls" / call_name)
@@ -267,12 +281,12 @@ def run_experiment(config=None, *, backend=None, progress=None, resume_from=None
         shutil.copyfile(path, source_dir / path.name)
         hashes[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     versions = {}
-    for package in ("numpy", "pandas", "matplotlib"):
+    for package in ("numpy", "pandas", "matplotlib", "scipy"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
             versions[package] = None
-    manifest = {"schema": JOURNAL_SCHEMA, "config": config.record(), "prompt_version": PROMPT_VERSION,
+    manifest = {"schema": JOURNAL_SCHEMA, "matrices": info, "config": config.record(), "prompt_version": PROMPT_VERSION,
                 "python": platform.python_version(), "packages": versions, "source_sha256": hashes,
                 "backend_version": getattr(backend, "version", None)}
     if resume_from is not None:
@@ -338,7 +352,12 @@ def analyze_file(path, *, allow_partial=False):
         config = ExperimentConfig.from_dict(config_record["config"])
         if schema < JOURNAL_SCHEMA and config.prompt_variants != (LEGACY_PROMPT_VARIANT,):
             raise ValueError("В старом журнале допустим только промпт e1-paired-v1")
-        instances = generate_instances(config)
+        dataset = config_record.get("matrices")
+        if dataset is None:  # Older journals predate per-run input snapshots.
+            instances, _, _ = read_matrix_set(config)
+        else:
+            snapshot = path.parent / "matrices.json"
+            instances, _, _ = read_matrix_set(config, snapshot, expected_hash=dataset["sha256"])
         rows, references = [], []
         reference = None
         evaluation = None
@@ -352,7 +371,7 @@ def analyze_file(path, *, allow_partial=False):
             if record.get("type") != "trial" or record.get("key") != expected_key:
                 raise ValueError("Ответ не соответствует порядку запланированных запросов")
             if any(record.get(field) != value for field, value in instance.record().items()):
-                raise ValueError("Записанный вход не совпадает с генератором")
+                raise ValueError("Записанный вход не совпадает с сохранённой матрицей")
             if any(record.get(field) != value for field, value in {"kind": kind, "source": source, "repeat": repeat}.items()):
                 raise ValueError("Тип ответа отличается от плана")
             if source == "reference":
@@ -415,7 +434,9 @@ def compare_saved_run(path, *, output_dir="runs"):
     only; comparison.csv and its provenance manifest describe the joined report.
     """
     saved = analyze_file(path)
-    baseline = run_experiment(replace(saved.config, models=(), output_dir=str(output_dir)))
+    snapshot = saved.directory / "matrices.json"
+    baseline = run_experiment(replace(saved.config, models=(), output_dir=str(output_dir)),
+                              matrix_file=snapshot if snapshot.is_file() else None)
     models = saved.rows[saved.rows["source"] == "model"]
     rows = pd.concat([baseline.rows, models], ignore_index=True)
     provenance = {"kind": "offline_comparison", "source_journal": str((saved.directory / "journal.jsonl").resolve()),

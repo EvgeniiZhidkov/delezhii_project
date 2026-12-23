@@ -3,7 +3,7 @@ import argparse
 from dataclasses import replace
 import json
 from pathlib import Path
-from . import (ExperimentConfig, Setting, analyze_file, exact_reference, generate_instances,
+from . import (ExperimentConfig, Setting, analyze_file, exact_reference, load_matrices, prepare_matrices,
                plot_scaling, run_experiment, scaling_table, summary_table)
 from .diagnostics import explain_allocations
 
@@ -11,7 +11,11 @@ from .diagnostics import explain_allocations
 def main():
     parser = argparse.ArgumentParser(description="E1 · Блага и обязанности")
     sub = parser.add_subparsers(dest="command", required=True)
+    prepare = sub.add_parser("prepare", help="Сохранить матрицы без запуска эксперимента")
+    prepare.add_argument("--config", default="configs/pilot.json")
+    prepare.add_argument("--output", type=Path)
     run = sub.add_parser("run")
+    run.add_argument("--matrices", type=Path, help="Прочитать готовый файл матриц без генерации")
     run.add_argument("--config", default="configs/pilot.json")
     run.add_argument("--jobs", type=int, help="Максимальное число одновременных запросов к модели")
     run.add_argument("--algorithms-only", action="store_true", help="Выполнить прогон без запросов к модели")
@@ -34,9 +38,12 @@ def main():
     reference.add_argument("--items", type=int, default=6)
     reference.add_argument("--kind", choices=["goods", "chores"], default="chores")
     args = parser.parse_args()
+    if args.command == "prepare":
+        print(prepare_matrices(ExperimentConfig.load(args.config), args.output))
+        return
     if args.command == "reference":
         config = ExperimentConfig(settings=(Setting(args.agents, args.items),), n_base=1, groups=("uniform",))
-        instance = generate_instances(config)[0]
+        instance = load_matrices(config)[0]
         print(json.dumps({**instance.record(), **exact_reference(instance.weights, args.kind, config.reference).record()},
                          ensure_ascii=False, indent=2))
         return
@@ -55,7 +62,7 @@ def main():
             if position % 100 == 0 or position == total:
                 print(f"Завершено шагов: {position}/{total}", flush=True)
 
-        result = run_experiment(config, progress=progress if config.models else None)
+        result = run_experiment(config, matrix_file=args.matrices, progress=progress if config.models else None)
         if config.explain_deviations and config.models:
             print(f"Протокол разбора: {result.deviation_report}" if result.deviation_report
                   else "Ответов для автоматического разбора нет.")

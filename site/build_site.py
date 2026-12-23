@@ -111,6 +111,13 @@ def main():
         parser.error("--output must be a separate directory")
     output.mkdir(parents=True, exist_ok=True)
     assets = {filename: (SITE / filename).read_bytes() for filename in ("app.js", "scaling.js", "style.css", "shared.js", "examples.js", "compare.js")}
+    published = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "matrices/*.json"], cwd=ROOT, text=True,
+    )
+    for filename in filter(None, published.split("\0")):
+        target = output / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / filename, target)
     files = fallback_files(output)
     payload = (json.dumps({"files": files, "profiles": run_profiles(files)}, ensure_ascii=False) + "\n").encode("utf-8")
     revision = hashlib.sha256(payload + b"".join(assets.values())).hexdigest()[:12]

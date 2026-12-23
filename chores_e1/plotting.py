@@ -4,7 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from .analysis import paired_differences, summarize
-from .data import generate_instances, row_shares
+from .data import row_shares
+from .matrices import load_matrices
 from .prompts import CHECKED_PROMPT_VARIANT
 
 GROUP_LABEL = {"paper": "Статья", "uniform": "1–10", "no_ef": "Без EF", "no_efx": "Без EFX для обязанностей"}
@@ -15,9 +16,9 @@ def _plt():
     return plt
 
 
-def plot_inputs(config):
+def plot_inputs(config, *, matrix_file=None):
     plt = _plt()
-    instances = generate_instances(config)
+    instances = load_matrices(config, matrix_file)
     sample = instances[0]
     n, m = sample.weights.shape
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), layout="constrained")

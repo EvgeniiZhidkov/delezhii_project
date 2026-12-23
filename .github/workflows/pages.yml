@@ -6,6 +6,7 @@ on:
     paths:
       - site/**
       - runs/**
+      - matrices/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
