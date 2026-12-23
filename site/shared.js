@@ -9,6 +9,22 @@ function element(tag, content, className) {
   return node;
 }
 
+const menu = document.querySelector(".menu-toggle");
+if (menu) {
+  menu.hidden = false;
+  function setMenu(open) {
+    menu.setAttribute("aria-expanded", String(open));
+    menu.textContent = open ? "Закрыть" : "Меню";
+  }
+  menu.addEventListener("click", () => setMenu(menu.getAttribute("aria-expanded") !== "true"));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      menu.focus();
+    }
+  });
+}
+
 const algorithmDescriptions = {
   "Round-Robin": {
     goods: "Участники по очереди выбирают по одной вещи. Каждый берёт самую ценную для себя из оставшихся. Порядок участников в каждом раунде одинаковый.",
@@ -24,8 +40,8 @@ const algorithmDescriptions = {
     goods: "Алгоритм ищет делёж с наибольшим произведением полезностей участников. Для малых задач перебираем все дележи, для больших используем целочисленное программирование.",
   },
   "EF1-opt (exact)": {
-    goods: "Для каждого дележа алгоритм находит пару, у которой после удаления самой ценной вещи из чужого набора остаётся больше всего зависти. Он выбирает делёж, где эта зависть минимальна. При равенстве выбирает вариант с большей суммарной полезностью.",
-    chores: "Для каждого распределения алгоритм находит пару, у которой после удаления самой затратной работы из своего набора остаётся больше всего зависти. Он выбирает вариант, где эта зависть минимальна. При равенстве выбирает вариант с меньшими общими затратами.",
+    goods: "Среди дележей, удовлетворяющих EF1, алгоритм ищет наибольшую суммарную полезность.",
+    chores: "Среди распределений, удовлетворяющих EF1, алгоритм ищет наименьшие суммарные затраты.",
   },
 };
 

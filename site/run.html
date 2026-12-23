@@ -52,7 +52,7 @@
           <div id="interactive" hidden>
             <div class="chart-heading">
               <div class="chart-options">
-                <label>Метрика для столбчатых графиков
+                <label>Метрика на графике
                   <select id="rate" aria-describedby="rate-description">
                     <option value="ef1">До одного удаления (EF1)</option>
                     <option value="sd_ef1">По порядку предпочтений (SD-EF1)</option>
@@ -63,12 +63,16 @@
                     <option value="po">Парето-оптимальность (PO)</option>
                   </select>
                 </label>
-                <label><input type="checkbox" id="extended"> Дополнительные оси радаров</label>
-                <label><input type="checkbox" id="valid-only"> Считать метрики только по корректным распределениям</label>
-                <label><input type="checkbox" id="reference"> Показать результат EF1-opt</label>
+                <label><input type="checkbox" id="extended"> Все оси радара</label>
+                <label><input type="checkbox" id="valid-only"> Только корректные распределения</label>
+                <label><input type="checkbox" id="reference"> Показать EF1-opt</label>
               </div>
             </div>
-            <p class="chart-note">«Формат» показывает долю ответов с корректным распределением среди всех ответов. По умолчанию ошибка формата считается провалом проверки. Разрыв с EF1-opt измеряется в баллах только для дележей с EF1 и подтверждённым оптимумом.</p>
+            <details class="chart-note metric-help">
+              <summary>Как учитываются ошибки формата и разрыв с EF1-opt</summary>
+              <p>«Формат» показывает долю ответов, из которых удалось получить распределение. По умолчанию ошибка формата означает, что проверка не пройдена. Чтобы исключить такие ответы из расчёта остальных метрик, выберите «Только корректные распределения».</p>
+              <p>Разрыв с EF1-opt измеряем в баллах. Учитываем только распределения с EF1 на матрицах, для которых подтверждён оптимум. Чем меньше разрыв, тем лучше.</p>
+            </details>
             <p class="chart-note" id="rate-description"></p>
             <section class="method-results" id="model-results" aria-labelledby="model-title" hidden>
               <h2 id="model-title">Модель</h2>

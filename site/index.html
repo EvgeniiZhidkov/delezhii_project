@@ -2,25 +2,27 @@
       <div class="archive-heading">
         <h1 id="comparison-title">Прогоны</h1>
         <div class="run-tools">
+          <a href="data.html#inputs">Состав выборок</a>
           <button type="button" id="refresh" hidden>Обновить список</button>
           <button type="button" id="open-folder" hidden>Открыть папку</button>
           <input type="file" id="local-folder" webkitdirectory hidden>
         </div>
       </div>
-      <p class="section-lead">Откройте прогон по названию или отметьте два для сравнения. <a href="data.html#inputs">Состав выборок</a></p>
+
       <form class="archive-filters" id="archive-filters" aria-label="Фильтры прогонов" hidden>
         <div class="archive-fields">
           <label class="field archive-search">Поиск
-            <input name="search" type="search" placeholder="3×6, DeepSeek" autocomplete="off">
+            <input name="search" type="search" placeholder="Модель, размер, дата" autocomplete="off">
           </label>
+          <button type="button" class="filter-toggle" id="toggle-filters" aria-expanded="false" aria-controls="archive-scenario archive-model archive-domain archive-size archive-options">Фильтры</button>
           <div class="field">Сценарий <details class="facet" id="archive-scenario"><summary>Все сценарии</summary><div class="facet-options"></div></details></div>
           <div class="field">Модель <details class="facet" id="archive-model"><summary>Все модели</summary><div class="facet-options"></div></details></div>
           <div class="field">Тип задач <details class="facet" id="archive-domain"><summary>Все типы</summary><div class="facet-options"></div></details></div>
           <div class="field">Размер <details class="facet" id="archive-size"><summary>Все размеры</summary><div class="facet-options"></div></details></div>
         </div>
-        <div class="archive-options">
+        <div class="archive-options" id="archive-options">
           <details class="archive-period">
-            <summary>Фильтр по дате (МСК)</summary>
+            <summary>Период (МСК)</summary>
             <div>
               <label class="field">С даты <input name="from" type="date"></label>
               <label class="field">По дату <input name="to" type="date"></label>
@@ -40,13 +42,17 @@
       <ol id="pair-picked" hidden></ol>
       <p class="archive-status" id="sync-status" role="status" hidden></p>
       <p class="archive-status" id="folder-status" role="status" hidden></p>
-      <p class="archive-scroll-hint" id="archive-scroll-hint" hidden>Прокрутите таблицу вправо, чтобы увидеть остальные столбцы.</p>
+      <div class="mobile-sort" id="mobile-sort" hidden>
+        <label for="sort-column">Сортировка</label>
+        <select id="sort-column"></select>
+        <button type="button" id="sort-direction"></button>
+      </div>
       <div class="table-scroll archive-scroll" id="archive-scroll" role="region" aria-label="Таблица прогонов" tabindex="0" hidden>
         <table class="archive-table">
           <caption class="visually-hidden">Архив прогонов E1. Размер задачи показывает число участников и число вещей или работ.</caption>
           <thead>
             <tr>
-              <th scope="col" data-sort="scenario"><button type="button">Прогон</button></th>
+              <th scope="col" data-sort="scenario"><button type="button">Сценарий</button></th>
               <th scope="col" data-sort="model"><button type="button">Модель</button></th>
               <th scope="col" data-sort="domain"><button type="button">Тип задач</button></th>
               <th scope="col" data-sort="size"><button type="button">Участники × предметы</button></th>
@@ -59,5 +65,12 @@
         </table>
       </div>
       <p class="archive-empty" id="archive-empty" hidden></p>
+      <details class="study-more scenario-key">
+        <summary>Что означают названия сценариев</summary>
+        <p><b>Free</b> — просим разделить справедливо без указания метрики. В <b>Free + Self-check</b> просим модель дополнительно проверить свой ответ перед отправкой.</p>
+        <p><b>EF1 + Welfare</b> — просим выполнить EF1 и найти наибольшую суммарную полезность благ или наименьшие затраты на обязанности. <b>PROP</b> означает пропорциональность.</p>
+        <p><b>Baseline</b> — прогон алгоритмов на одном размере матриц. В <b>Scaling</b> размеры меняются. <b>Heuristic vs Exact</b> — сравнение эвристики с точным решением.</p>
+        <p><b>No EF</b> и <b>No EFX</b> — специальные наборы матриц. Как они устроены, описано в разделе <a href="data.html#inputs">«Состав выборок»</a>.</p>
+      </details>
       <noscript><p><a href="https://github.com/EvgeniiZhidkov/delezhii_project/tree/main/runs">Файлы прогонов в GitHub ↗</a></p></noscript>
     </section>

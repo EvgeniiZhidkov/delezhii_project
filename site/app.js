@@ -79,8 +79,11 @@ function createFacet(id, onChange) {
   function sync() {
     const count = selected === null ? entries.size : selected.size;
     const text = selected === null ? allLabel : count === 1 ? entries.get([...selected][0]) : `Выбрано ${count}`;
-    summary.textContent = text;
-    summary.setAttribute("aria-label", `${label} · ${text}`);
+    const titles = selected ? [...selected].map(key => entries.get(key)).join(", ") : "";
+    summary.textContent = count > 1 && selected ? titles : text;
+    summary.title = titles || text;
+    control.classList.toggle("restricted", selected !== null);
+    summary.setAttribute("aria-label", `${label} · ${summary.title}`);
     selectAll.checked = count === entries.size;
     selectAll.indeterminate = count > 0 && count < entries.size;
     for (const input of options.querySelectorAll("input[data-option]")) input.checked = matches(input.value);
@@ -120,6 +123,13 @@ function createFacet(id, onChange) {
   return {
     matches,
     restricted: () => selected !== null,
+    values: () => selected && [...selected],
+    restore(values) {
+      if (!Array.isArray(values)) return;
+      selected = new Set(values.filter(value => entries.has(value)));
+      if (values.length && !selected.size) selected = null;
+      sync();
+    },
     reset() {
       selected = null;
       if (selectAll) sync();
@@ -799,7 +809,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   scroll.tabIndex = 0;
   scroll.setAttribute("role", "region");
   scroll.setAttribute("aria-label", "Таблица результатов");
-  const scores = element("table");
+  const scores = element("table", undefined, "metric-table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
     "Формат", "EF1", "EFX", "SD-EF1", "Все три", "PO", "MMS", kind === "goods" ? "Полезность" : "Затраты", "Разрыв с EF1-opt"]) {
@@ -809,6 +819,9 @@ function renderMethodGroup(name, entries, axes, kind) {
     header.append(cell);
   }
   scores.createTBody().append(...table(entries, kind));
+  for (const row of scores.tBodies[0].rows) {
+    for (const cell of [...row.cells].slice(1)) cell.dataset.label = header.cells[cell.cellIndex].textContent;
+  }
   scroll.append(scores);
   scorePanel.append(element("h3", "Таблица результатов"), scroll,
     element("p", "Под каждым значением указано, для скольких матриц из выбранных рассчитана метрика.", "chart-note"));
@@ -1092,7 +1105,9 @@ function archiveRow(run) {
   const link = element("a", run.scenario, "run-link");
   setRunLink(link, run.id, "run.html");
   link.setAttribute("aria-label", datedRunLabel(run));
-  scenario.append(pairCheckbox(run), link);
+  const nameCell = element("div", undefined, "run-name");
+  nameCell.append(pairCheckbox(run), link);
+  scenario.append(nameCell);
   if (run.source) scenario.append(element("span", run.source, "run-source"));
   if (run.id.startsWith("local:")) scenario.append(element("span", "С компьютера", "run-source"));
 
@@ -1107,7 +1122,9 @@ function archiveRow(run) {
   const files = element("td");
   const name = [scoresFile(run.files), "scaling_summary.csv", "no_efx_chores.csv"]
     .find(filename => run.files[filename]);
-  files.append(downloadLink(run.files[name], "CSV", name));
+  const csv = downloadLink(run.files[name], "CSV", name);
+  csv.setAttribute("aria-label", "CSV · " + datedRunLabel(run));
+  files.append(csv);
   if (run.files["report.html"]) {
     const report = downloadLink(run.files["report.html"], "Сводка", "report.html");
     report.setAttribute("aria-label", "Сводный отчёт · " + run.label);
@@ -1120,9 +1137,43 @@ function archiveRow(run) {
     files.append(image);
   }
   const count = run.matrices === null ? "—" : number.format(run.matrices);
-  row.append(scenario, element("td", run.model === "Без модели" ? "—" : run.model || "—"), element("td", run.domain), element("td", run.size || "—"),
+  row.append(scenario, element("td", run.model === "Без модели" ? "Алгоритмы" : run.model || "—"), element("td", run.domain === "Оба" ? "Блага и обязанности" : run.domain), element("td", run.size || "—"),
     element("td", count, "archive-number"), time, files);
+  row.cells[4].append(element("span", matricesSuffix(run.matrices), "matrix-unit"));
   return row;
+}
+
+function matricesSuffix(count) {
+  return count == null ? "" : " " + quantity(count, "матрица", "матрицы", "матриц").split(" ").at(-1);
+}
+
+const archiveKey = "e1.archive.v1";
+let archiveRestored = false;
+function rememberArchive() {
+  if (!archiveRestored || localRuns.length) return;
+  const { search, from, to } = archiveFields;
+  const facets = Object.fromEntries(Object.entries(archiveFacets).map(([key, facet]) => [key, facet.values()]));
+  try {
+    sessionStorage.setItem(archiveKey, JSON.stringify({
+      search: search.value, from: from.value, to: to.value, facets,
+      archiveSortKey, archiveSortDirection, picked: [...pickedRuns],
+    }));
+  } catch { /* Storage may be disabled. */ }
+}
+
+function restoreArchive() {
+  archiveRestored = true;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(archiveKey));
+    if (!saved) return;
+    for (const key of ["search", "from", "to"]) archiveFields[key].value = saved[key] || "";
+    for (const [key, facet] of Object.entries(archiveFacets)) facet.restore(saved.facets?.[key]);
+    if (archiveSort.some(header => header.dataset.sort === saved.archiveSortKey)) {
+      archiveSortKey = saved.archiveSortKey;
+      archiveSortDirection = saved.archiveSortDirection;
+    }
+    for (const id of saved.picked.slice(0, 2)) pickedRuns.add(id);
+  } catch { /* Use defaults if a saved selection is unreadable. */ }
 }
 
 function compareArchiveRuns(a, b) {
@@ -1139,10 +1190,10 @@ function showArchive() {
   const runs = [...localRuns, ...remoteRuns];
   const { search, from, to } = archiveFields;
   const normalize = value => value.toLocaleLowerCase("ru").replace(/[xх×]/g, "×").trim();
-  const words = normalize(search.value).split(/\s+/).filter(Boolean);
+  const words = normalize(search.value).split(/[\s,;]+/).filter(Boolean);
   const matching = runs.filter(run => {
     const day = run.localTime?.day || "";
-    const fields = [run.id, run.label, run.domain === "Оба" ? "Оба Блага Обязанности" : run.domain, run.model, run.size, run.matrices, day];
+    const fields = [run.id, run.label, run.model === "Без модели" ? "Алгоритмы" : "", run.domain === "Оба" ? "Оба Блага Обязанности" : run.domain, run.model, run.size, run.matrices, day];
     if (day) fields.push(run.localTime.date, run.localTime.clock);
     const haystack = normalize(fields.join(" "));
     return words.every(word => haystack.includes(word))
@@ -1165,7 +1216,16 @@ function showArchive() {
     : from.value && to.value && from.value > to.value ? "Укажите конечную дату не раньше начальной."
     : "Нет подходящих прогонов. Измените или сбросьте фильтры.";
   get("archive-scroll").hidden = !matching.length;
-  get("archive-scroll-hint").hidden = !matching.length;
+  const filtersUsed = Object.values(archiveFacets).filter(facet => facet.restricted()).length + Number(Boolean(from.value || to.value));
+  get("toggle-filters").textContent = filtersUsed ? "Фильтры (" + filtersUsed + ")" : "Фильтры";
+  get("mobile-sort").hidden = !matching.length;
+  get("sort-column").value = archiveSortKey;
+  get("sort-direction").textContent = archiveSortDirection === "ascending" ? "По возрастанию" : "По убыванию";
+  if (from.value && to.value && from.value > to.value) archiveFilters.querySelector(".archive-period").open = true;
+  const dates = [from.value, to.value].map(day => day && day.split("-").reverse().join("."));
+  archiveFilters.querySelector(".archive-period summary").textContent = dates.some(Boolean)
+    ? [dates[0] && "С " + dates[0], dates[1] && "по " + dates[1], "(МСК)"].filter(Boolean).join(" ")
+    : "Период (МСК)";
   archiveRows.replaceChildren(...matching.map(archiveRow));
   updatePairSelection(runs);
 }
@@ -1177,7 +1237,11 @@ function showRuns() {
     archiveFilters.hidden = !runs.length;
     for (const [key, facet] of Object.entries(archiveFacets)) {
       const values = [...new Set(runs.map(run => run[key]).filter(Boolean))].sort(compareNames);
-      facet.fill(values.map(value => [value, value]));
+      const labels = { "Оба": "Блага и обязанности", "Блага": "Только блага", "Обязанности": "Только обязанности" };
+      facet.fill(values.map(value => [value, key === "domain" ? labels[value] || value : value]));
+    }
+    if (runs.length && !archiveRestored) {
+      restoreArchive();
     }
     showArchive();
     return;
@@ -1318,6 +1382,21 @@ if (page === "run") {
   promptChoice.addEventListener("change", showPrompt);
 }
 if (archiveFilters) {
+  const toggle = get("toggle-filters");
+  toggle.addEventListener("click", () => {
+    toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  });
+  const mobileSort = get("sort-column");
+  for (const header of archiveSort) mobileSort.add(new Option(header.textContent.trim(), header.dataset.sort));
+  mobileSort.addEventListener("change", () => {
+    archiveSortKey = mobileSort.value;
+    archiveSortDirection = archiveSortKey === "time" ? "descending" : "ascending";
+    showArchive();
+  });
+  get("sort-direction").addEventListener("click", () => {
+    archiveSortDirection = archiveSortDirection === "ascending" ? "descending" : "ascending";
+    showArchive();
+  });
   archiveFilters.addEventListener("submit", event => event.preventDefault());
   archiveFilters.addEventListener("input", event => {
     if (!event.target.closest(".facet")) showArchive();

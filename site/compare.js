@@ -6,15 +6,18 @@ function pairCheckbox(run) {
   const box = element("input", undefined, "pick-run");
   box.type = "checkbox";
   box.setAttribute("aria-label", "Сравнить · " + datedRunLabel(run));
-  return box;
+  const label = element("label", undefined, "pick-target");
+  label.append(box);
+  return label;
 }
 
 function updatePairSelection(runs) {
   const byId = new Map(runs.map(run => [run.id, run]));
   for (const id of pickedRuns) if (!byId.has(id)) pickedRuns.delete(id);
+  rememberArchive();
   const count = pickedRuns.size;
   get("pair-actions").hidden = !runs.length;
-  get("pair-count").textContent = count ? "Выбрано " + count + " из 2" : "Отметьте два прогона";
+  get("pair-count").textContent = count ? "Выбрано " + count + " из 2" : "Выберите два прогона";
   get("pair-clear").hidden = !count;
   get("pair-start").disabled = count !== 2;
   for (const box of archiveRows.querySelectorAll(".pick-run")) {
