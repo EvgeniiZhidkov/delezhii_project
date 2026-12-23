@@ -39,12 +39,13 @@ h1, h2, h3, p, dd, dl { margin: 0; }
 .brand span { padding-right: 10px; border-right: 1px solid var(--strong-line); color: var(--accent); }
 .nav-links { display: flex; align-self: stretch; gap: clamp(14px, 2vw, 28px); }
 .nav-links a { display: inline-flex; align-items: center; font-size: .95rem; font-weight: 550; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; padding-top: 3px; }
+.nav-links .github { width: 44px; justify-content: center; color: var(--ink); }
 .nav-links a:hover { color: var(--accent); border-color: var(--border); }
 .nav-links a[aria-current] { color: var(--accent); border-color: currentColor; }
 .menu-toggle { display: none; }
 @media (min-width: 1081px) {
   .nav-links { order: -1; flex: 1; }
-  .nav-links a:last-child { margin-left: auto; }
+  .nav-links .github { margin-left: auto; }
 }
 @media (max-width: 1080px) {
   .topbar { justify-content: space-between; flex-wrap: wrap; gap: 0; padding-block: 8px; }
