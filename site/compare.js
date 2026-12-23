@@ -272,6 +272,30 @@ function sharedMatrices(rows, data) {
     .map(row => ({ ...row, base_id: row.identity, group: "" })));
 }
 
+// Shared inputs may still have missing scores on one side. Intersect separately
+// for every metric after reducing repeats, including in the per-size table.
+function pairedStats(rows, validOnly) {
+  const [first, second] = rows.map(subset => instanceScores(subset, validOnly));
+  const result = [first, second].map(side => ({ count: side.size, values: {}, defined: {}, available: {} }));
+  for (const key of Object.keys(pairMetrics)) {
+    const sums = [0, 0];
+    let count = 0;
+    for (const [id, left] of first) {
+      const right = second.get(id);
+      if (left[key] != null || right?.[key] != null) result[0].available[key] = true;
+      if (left[key] == null || right?.[key] == null) continue;
+      sums[0] += left[key];
+      sums[1] += right[key];
+      count++;
+    }
+    result.forEach((side, i) => {
+      side.defined[key] = count;
+      side.values[key] = count ? sums[i] / count : null;
+    });
+  }
+  return result;
+}
+
 function pairHeader(table, title) {
   table.replaceChildren();
   const header = table.createTHead().insertRow();
@@ -305,7 +329,10 @@ function renderComparison() {
   const paired = get("pair-mode").value === "shared";
   const unavailable = get("pair-denominator").value === "valid" && pairData.some(data => data.summary);
   const rows = unavailable ? [[], []] : paired ? (shared ?? [[], []]) : selected;
-  const stats = rows.map((subset, i) => pairStats(subset, pairData[i]));
+  const compare = (subsets, setting) => paired
+    ? pairedStats(subsets, get("pair-denominator").value === "valid")
+    : subsets.map((subset, i) => pairStats(subset, pairData[i], setting));
+  const stats = compare(rows, size);
   const empty = stats.some(item => !item.count);
   get("pair-tables").hidden = empty;
   get("pair-sample").textContent = "Матриц в первом прогоне — " + stats[0].count + ", во втором — " + stats[1].count + ".";
@@ -313,23 +340,23 @@ function renderComparison() {
     : !shared ? "Для части матриц нет исходных оценок или их контрольных сумм. Проверить совпадение нельзя."
     : !shared[0].length ? "При этих фильтрах общих матриц нет."
     : "Общих матриц с одинаковыми оценками — " + new Set(shared[0].map(instanceKey)).size +
-      (paired ? ". Учитываем только их." : ". Учитываем все выбранные матрицы.");
+      (paired ? ". Для каждой метрики берём только пары, где есть обе оценки." : ". Учитываем все выбранные матрицы.");
   if (empty) {
     saveComparison();
     return;
   }
   const metricsBody = pairHeader(get("pair-metrics"), "Метрика");
-  const options = Object.entries(pairMetrics).filter(([key]) => stats.some(item => item.values[key] != null));
+  const options = Object.entries(pairMetrics).filter(([key]) => stats.some(item => item.values[key] != null || item.available?.[key]));
   for (const [key, label] of options) pairRow(metricsBody, label, stats, key);
   const metric = get("pair-metric");
   fillSelect(metric, options, pairFilters.get("metric") || metric.value);
   const sizeBody = pairHeader(get("pair-sizes"), "Размер");
   const sizes = [...new Set(rows.flat().map(row => row.setting))].sort(compareNames);
   for (const setting of sizes) {
-    const bySize = rows.map((subset, i) => pairStats(subset.filter(row => row.setting === setting), pairData[i], setting));
+    const bySize = compare(rows.map(subset => subset.filter(row => row.setting === setting)), setting);
     pairRow(sizeBody, setting, bySize, metric.value);
   }
-  get("pair-note").textContent = "Под значениями указано число матриц с оценкой из общего числа матриц. «Все три» означает одновременное выполнение EF1, EFX и SD-EF1." +
+  get("pair-note").textContent = (paired ? "Под значениями указано число полных пар из всех общих матриц. " : "Под значениями указано число матриц с оценкой из общего числа матриц. ") + "«Все три» означает одновременное выполнение EF1, EFX и SD-EF1." +
     (pairData.some(data => data.summary) ? " Для архивной сводки средние по размерам взвешены по числу доступных оценок. Разбивка по типам оценок недоступна." : "");
   saveComparison();
 }

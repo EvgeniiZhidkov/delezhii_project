@@ -92,11 +92,31 @@ class ExperimentConfig:
     explanation_limit: int | None = 5
     retry_max_tokens: int | None = None
     kinds: tuple[str, ...] = ("goods", "chores")
+    api_budget_cny: float | None = None
+    api_input_cny_per_million: float = 2.0
+    api_output_cny_per_million: float = 8.0
+    api_input_limit: int = 4096
+    explanation_input_limit: int = 8192
+    explanation_max_tokens: int | None = None
 
     def __post_init__(self):
         positive_int(self.n_base, "n_base")
         positive_int(self.repeats, "repeats")
         positive_int(self.jobs, "jobs")
+        for field in ("api_input_limit", "explanation_input_limit"):
+            positive_int(getattr(self, field), field)
+        for field in ("api_input_cny_per_million", "api_output_cny_per_million", "api_budget_cny"):
+            value = getattr(self, field)
+            if field == "api_budget_cny" and value is None:
+                continue
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{field} должен быть положительным и конечным")
+        if self.api_budget_cny is not None and any(m.backend == "api" and m.max_tokens is None for m in self.models):
+            raise ValueError("Для контроля расходов задайте max_tokens для всех моделей API")
+        if self.explanation_max_tokens is not None:
+            positive_int(self.explanation_max_tokens, "explanation_max_tokens")
+            if self.explanation_max_tokens > 393216:
+                raise ValueError("explanation_max_tokens не может превышать 393216")
         if self.explanation_limit is not None:
             positive_int(self.explanation_limit, "explanation_limit")
         if self.retry_max_tokens is not None:

@@ -1,0 +1,4 @@
+setting,group,base_id,kind,method,repeat,matrix_id,trial,attempt,reviewed
+3×30,paper,0,goods,Codex · Без метрики,1,2f7e60a63f086a4c6c3524a993ec377ad72e9d40c23ff32353dc4cd692feee6e,95,1,True
+5×15,r=10,0,chores,Codex · Без метрики,1,3ce13939eafe25c202ccd7947dbb0434b253caeb8b2d3c11879b203f1886c959,216,1,True
+10×30,uniform,0,chores,Codex · Без метрики,1,e2fe3fba7b41339b05856d35997b99560f30160aa9bae13b673f926900d10a7c,378,1,True

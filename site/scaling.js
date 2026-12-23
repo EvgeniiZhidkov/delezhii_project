@@ -331,6 +331,9 @@ class ScalingExplorer {
     const selected = this.metric.value;
     const methods = [...new Set(rows.filter(row => row.metric === selected && row.mean !== null).map(row => row.method))];
     const visible = methods.filter(method => !this.hidden.has(method));
+    for (const row of rows) {
+      if (row.low === row.high) row.low = row.high = null;
+    }
     const hasIntervals = rows.some(row => row.metric === selected && row.low !== null && row.high !== null);
     const slices = this.plots.map(plot => scalingSlices(rows, plot.variable, plot.fixed));
     const canPlot = Boolean(selected) && slices.some(slice => slice.size);

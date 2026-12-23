@@ -10,6 +10,7 @@ import subprocess
 from tempfile import mkdtemp
 
 from .backends import ConfiguredBackend
+from .budget import with_budget
 from .config import ModelConfig, positive_int
 from .prompts import FREE_VARIANTS, read_json
 
@@ -63,7 +64,24 @@ def _finite(value):
     return None if isinstance(value, float) and not math.isfinite(value) else value
 
 
-def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path | None:
+def _previous_reviews(directory):
+    if directory is None:
+        return {}
+    reviews = {}
+    for path in sorted((Path(directory) / "explanations").glob("*/deviation_explanations.jsonl")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = read_json(line)
+            except ValueError:
+                continue  # interrupted write
+            messages = entry.get("messages", [])
+            if (not entry.get("error") and len(messages) == 4 and (messages[-1].get("content") or "").strip()
+                    and entry.get("is_final") and entry.get("finish_reason") != "length"):
+                reviews[entry["trial"], entry["attempt"]] = entry
+    return reviews
+
+
+def explain_allocations(result, *, limit=None, trial=None, backend=None, resume_from=None) -> Path | None:
     """Write a separate JSONL transcript for selected trials from a scored run."""
     if limit is None:
         limit = result.config.explanation_limit
@@ -78,6 +96,7 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
         return None
 
     question = "Почему ты выбрал именно такое распределение?"
+    previous = _previous_reviews(resume_from)
     root = result.directory / "explanations"
     root.mkdir(exist_ok=True)
     folder = Path(mkdtemp(prefix="review-", dir=root))
@@ -89,33 +108,45 @@ def explain_allocations(result, *, limit=None, trial=None, backend=None) -> Path
             retried = bool(record["backend"].get("initial"))
             if retried:
                 original = original / "retry"
-            explanation = session_id = usage = seconds = error = None
-            try:
-                if backend is None:
-                    backend = ConfiguredBackend()
-                followup = getattr(backend, "explain", None)
-                if followup is None:
-                    raise RuntimeError("Этот способ вызова модели не поддерживает разбор ответов")
-                model = ModelConfig(**record["model_config"])
-                resolved = record["backend"].get("resolved_models") or []
-                if model.model is None and len(resolved) == 1:
-                    model = replace(model, model=resolved[0])
-                reply = followup(question, model, original, output)
-                explanation, session_id, usage, seconds, error = (
-                    reply.raw, reply.session_id, reply.usage, reply.seconds, reply.error,
-                )
-            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-                error = str(exc)
             messages = [
                 {"role": "user", "content": record["prompt"]},
                 {"role": "assistant", "content": record["backend"]["raw"]},
                 {"role": "user", "content": question},
             ]
+            cached = previous.get((position, 2 if retried else 1))
+            if (cached and cached["key"] == record["key"] and cached["messages"][:3] == messages
+                    and cached.get("original_session_id") in (None, record["backend"].get("session_id"))):
+                print(json.dumps({**cached, "reused": True}, ensure_ascii=False), file=stream, flush=True)
+                continue
+            explanation = session_id = usage = seconds = error = finish_reason = None
+            try:
+                if backend is None:
+                    backend = ConfiguredBackend()
+                backend = with_budget(backend, result.config, result.directory)
+                followup = getattr(backend, "explain", None)
+                if followup is None:
+                    raise RuntimeError("Этот способ вызова модели не поддерживает разбор ответов")
+                model = ModelConfig(**record["model_config"])
+                if model.backend == "api" and result.config.explanation_max_tokens:
+                    model = replace(model, max_tokens=result.config.explanation_max_tokens)
+                resolved = record["backend"].get("resolved_models") or []
+                if model.model is None and len(resolved) == 1:
+                    model = replace(model, model=resolved[0])
+                reply = followup(question, model, original, output)
+                finish_reason = reply.finish_reason
+                explanation, session_id, usage, seconds, error = (
+                    reply.raw, reply.session_id, reply.usage, reply.seconds, reply.error,
+                )
+                if not error and (not explanation or finish_reason == "length"):
+                    error = "Неполный ответ на вопрос о распределении"
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+                error = str(exc)
             if explanation is not None:
                 messages.append({"role": "assistant", "content": explanation})
             entry = {
                 "attempt": 2 if retried else 1, "is_final": True, "prompted_ef1": False,
-                "trial": position, "key": record["key"],
+                "trial": position, "key": record["key"], "finish_reason": finish_reason,
+                "original_session_id": record["backend"].get("session_id"), "reused": False,
                 **{key: record[key] for key in CASE_FIELDS},
                 "prompt_variant": row.get("prompt_variant"), "reason": reason,
                 "checks": {key: _finite(row.get(key)) for key in CHECK_FIELDS},

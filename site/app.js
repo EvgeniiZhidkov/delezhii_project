@@ -347,7 +347,7 @@ const api = "https://api.github.com/repos/" + repository;
 const combinedChores = "runs/e1_10sizes-3x6-to-10x50_150matrices_deepseek-flash_combined_20261209";
 const pilotRun = "runs/3x6_5matrices_gpt-6.1-sol_4prompts";
 const scalingRun = "runs/10sizes-3x6-to-10x50_1000matrices_algorithms";
-const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv|(?:answers|allocations|explanations)\.jsonl|report\.html)$/;
+const fileTypes = /^((?:public_)?results\.csv|manifest\.json|model_details\.json|summary\.csv|review_status\.csv|radar_summary\.csv|bootstrap\.csv|(?:paper|extended)_radar_[12]\.pdf|scaling_summary\.csv|scaling_(?:paper|n|m)_(?:goods|chores)\.png|no_efx_chores\.csv|(?:answers|allocations|explanations)\.jsonl|report\.html)$/;
 const groupLabels = {
   paper: "Похожие предпочтения (paper)",
   uniform: "Независимые оценки (uniform)",
@@ -685,12 +685,16 @@ async function loadScalingRows(run) {
     ? { ...row, method: modelLabel(row.method, data) } : row);
 }
 
-function summarize(rows, data = activeData, validOnly = false) {
-  const count = new Set(rows.map(instanceKey)).size;
+function instanceScores(rows, validOnly) {
+  return new Map([...groupBy(rows, instanceKey)].map(([id, repeats]) => [id, {
+    ...averages(validOnly ? repeats.filter(row => numeric(row.valid) === 1) : repeats),
+    valid: average(repeats, "valid"),
+  }]));
+}
+
+function summarize(rows, data = activeData, validOnly = false, count = new Set(rows.map(instanceKey)).size) {
   return [...groupBy(rows, row => row.method)].map(([method, scores]) => {
-    const instances = [...groupBy(scores, instanceKey).values()].map(repeats =>
-      ({ ...averages(validOnly ? repeats.filter(row => numeric(row.valid) === 1) : repeats),
-        valid: average(repeats, "valid") }));
+    const instances = [...instanceScores(scores, validOnly).values()];
     const values = averages(instances);
     const isModel = scores[0].source === "model";
     const label = isModel ? modelLabel(method, data) : method;
@@ -769,8 +773,8 @@ function updateFilters() {
   get("group-field").hidden = groups.length === 1;
   get("method-field").hidden = methods.size === 1;
   get("reset-results").disabled = !hasFacetSelection(resultFacets);
-  return { kind: kind.value, rows: domain.filter(row => resultFacets.size.matches(row.setting)
-    && resultFacets.group.matches(row.group) && resultFacets.methods.matches(row.method)) };
+  const pool = domain.filter(row => resultFacets.size.matches(row.setting) && resultFacets.group.matches(row.group));
+  return { kind: kind.value, rows: pool.filter(row => resultFacets.methods.matches(row.method)), pool };
 }
 
 function renderMethodGroup(name, entries, axes, kind) {
@@ -856,19 +860,19 @@ function renderPrompts(kind, entries) {
 function renderInteractive() {
   if (!activeData?.rows) return;
   const { files } = activeRun;
-  const { rows, kind } = updateFilters();
+  const { rows, kind, pool } = updateFilters();
   visibleKind = kind;
-  const count = new Set(rows.map(instanceKey)).size;
+  const count = new Set(pool.map(instanceKey)).size;
   const answers = rows.filter(row => row.source === "model").length;
   const sizes = [...new Set(rows.map(row => row.setting))].sort(compareNames);
-  get("selection").textContent = count
+  get("selection").textContent = rows.length
     ? kinds[kind] + " · " + quantity(count, "матрица", "матрицы", "матриц") + " · "
       + (sizes.length === 1 ? sizes[0] : quantity(sizes.length, "размер", "размера", "размеров"))
       + (answers ? " · " + quantity(answers, "ответ модели", "ответа модели", "ответов модели") : "")
     : "По выбранным фильтрам дележей нет. Измените выбор или сбросьте фильтры.";
   showRateDescription(kind);
   const axes = get("extended").checked ? extendedAxes : paperAxes;
-  const entries = summarize(rows, activeData, get("valid-only").checked);
+  const entries = summarize(rows, activeData, get("valid-only").checked, count);
   const hasReference = entries.some(entry => entry.method === "EF1-opt (exact)");
   get("reference").parentElement.hidden = !hasReference;
   const shown = entries.filter(entry => get("reference").checked || entry.method !== "EF1-opt (exact)" || entries.length === 1);
@@ -892,6 +896,7 @@ function renderInteractive() {
     ["answers.jsonl", "Исходные ответы · JSONL"],
     ["allocations.jsonl", "Распределения · JSONL"],
     ["explanations.jsonl", "Разборы · JSONL"],
+    ["review_status.csv", "Нарушения EF1 и наличие объяснений · CSV"],
     ...reportFiles,
   ]);
 }
@@ -1044,6 +1049,7 @@ async function selectRun(run) {
   get("report").hidden = true;
   get("run-stats").hidden = true;
   get("matrix-details").hidden = true;
+  get("review-coverage").hidden = true;
   get("run-results").hidden = !run;
   get("retry-run").hidden = true;
   get("downloads").replaceChildren();
@@ -1058,12 +1064,13 @@ async function selectRun(run) {
   const { files } = run;
   const csv = key => files[key] ? fetchCsv(files[key]) : null;
   try {
-    const [rows, manifest, modelDetails, scaling, noEfx] = await Promise.all([
+    const [rows, manifest, modelDetails, scaling, noEfx, reviews] = await Promise.all([
       csv(scoresFile(files)),
       optionalJson(files["manifest.json"]),
       optionalJson(files["model_details.json"]),
       csv("scaling_summary.csv"),
       csv("no_efx_chores.csv"),
+      csv("review_status.csv"),
     ]);
     if (id !== loadId) return;
     const scores = rows && scoredRows(rows);
@@ -1076,6 +1083,13 @@ async function selectRun(run) {
     get("filters").hidden = !activeData.rows;
     get("interactive").hidden = !activeData.rows;
     showOverview(scores, scaling, noEfx);
+    if (reviews?.length) {
+      const covered = reviews.filter(row => numeric(row.reviewed) === 1).length;
+      const note = get("review-coverage");
+      note.hidden = false;
+      note.textContent = "Итоговых распределений модели с нарушением EF1 во всём прогоне — " +
+        reviews.length + ". Для " + covered + " из них есть объяснение модели.";
+    }
     renderInteractive();
     renderReports({ scaling, noEfx }, files, Boolean(activeData.rows));
   } catch {

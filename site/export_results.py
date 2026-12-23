@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 RESULT_COLUMNS = (
-    "setting", "n_agents", "n_items", "matrix_id", "base_id", "group", "kind", "source", "method",
+    "setting", "n_agents", "n_items", "matrix_id", "seed", "base_id", "group", "kind", "source", "method",
     "repeat", "prompt_variant", "reference_origin", "valid", "ef1", "d", "envy", "total", "gap",
     "sd_ef", "sd_ef1", "efx_sd_ef1", "all_fair", "sd_envy", "sd_d", "sd_ef_pairs", "sd_ef1_pairs",
     "wrong_side_only", "goods_rule_only", "prop", "ef", "efx", "mms", "po", "mnw", "prop1",

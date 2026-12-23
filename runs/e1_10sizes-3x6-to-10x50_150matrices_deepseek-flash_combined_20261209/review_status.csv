@@ -1,0 +1,12 @@
+setting,group,base_id,kind,method,repeat,matrix_id,trial,attempt,reviewed
+5×6,uniform,1,chores,DeepSeek Flash · Без метрики · самопроверка,1,9b5c2fb83e69c7ea612ce0b28c7f0e91cabd1793e4326337054f068e1728f686,200,1,True
+10×15,uniform,1,chores,DeepSeek Flash · Без метрики · самопроверка,1,6b2e28fca14d71a9c25fde33d8874cb4a5593c049694aedb31417403aec44ecc,440,1,True
+10×15,paper,2,chores,DeepSeek Flash · Без метрики · самопроверка,1,3a9864478aa3be5fddd9dd8583289ac011b300719a5660a21c445b93a8d03b97,448,1,False
+10×15,uniform,3,chores,DeepSeek Flash · Без метрики · самопроверка,1,034e5b345556523998dc909fcee578b39b518e1b68090c23d192ffa9aae3ec30,464,1,False
+10×15,paper,4,chores,DeepSeek Flash · Без метрики · самопроверка,1,c61b9d4b006a038d3c2f154b0f25f03bb2eb8aecdec5638a1af97dbafa443887,472,2,False
+10×15,uniform,4,chores,DeepSeek Flash · Без метрики · самопроверка,1,3c4b0b13eb28b1ec1a5c6fed0816aa94c6f6b227f5a8c5bda00cdfd500fe7ec3,476,1,False
+10×30,uniform,0,chores,DeepSeek Flash · Без метрики · самопроверка,1,e2fe3fba7b41339b05856d35997b99560f30160aa9bae13b673f926900d10a7c,488,1,False
+10×30,uniform,2,chores,DeepSeek Flash · Без метрики · самопроверка,1,bb042eb5d00fb73e39d829ada3bc64768c575a8026333756f6235ab9321fd32e,512,1,False
+10×30,paper,4,chores,DeepSeek Flash · Без метрики · самопроверка,1,e1070c4c7e2375aa6d7414ead813ee13a09908950d3ddab23a911fce74723ac5,532,1,False
+10×50,uniform,1,chores,DeepSeek Flash · Без метрики · самопроверка,1,6b49dc51f676f85de2befcfffe64b8b4e22ac6a8f7434d68816b64700c673ebe,560,1,False
+10×50,uniform,4,chores,DeepSeek Flash · Без метрики · самопроверка,1,63f1c1798ce58066d7e2aac7b59eecbf7deddc2d3b66a29e0ea4000fef10a0a4,596,1,False

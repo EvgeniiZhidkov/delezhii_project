@@ -124,37 +124,38 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None, va
         if group not in result.config.groups:
             raise ValueError(f"Неизвестная группа: {group}")
         base = base[base["group"] == group]
-    if n_boot is not None:
-        draws = np.random.default_rng(result.config.seed + 1).integers(
-            result.config.n_base, size=(n_boot, result.config.n_base))
-    expected = base.drop_duplicates(["setting", "kind", "group", "base_id"]).groupby(["setting", "kind"]).size()
+    expected = base.drop_duplicates(["setting", "kind", "group", "matrix_id"]).groupby(["setting", "kind"]).size()
     records = []
     for key, frame in base.groupby(["setting", "method", "kind"], sort=False):
-        means = frame.groupby("base_id")[list(metrics)].mean()
         record = dict(zip(["setting", "method", "kind"], key))
+        if n_boot is not None:
+            blocks = frame.block.unique()
+            draws = np.random.default_rng(result.config.seed + 1).integers(
+                len(blocks), size=(n_boot, len(blocks)))
         for metric in metrics:
             defined = int(frame[metric].notna().sum())
-            # For exact rates give each observed matrix equal weight, even with missing checks.
-            mean = frame[metric].mean()
-            row = {**record, "metric": metric, "mean": mean,
+            row = {**record, "metric": metric, "mean": frame[metric].mean(),
                    "n_defined": defined, "n_expected": int(expected[key[0], key[2]])}
             if n_boot is not None:
-                base_ids = range(result.config.n_base)
-                _, low, high, _ = _interval(means[metric].reindex(base_ids), draws)
-                if 0 < defined < row["n_expected"] and means[metric].count() >= 2:
-                    # Resample whole bases but weight each by its observed matrix count.
-                    totals = frame.groupby("base_id")[metric].agg(["sum", "count"]).reindex(base_ids, fill_value=0)
+                if len(blocks) == len(frame):
+                    _, low, high, _ = _interval(frame[metric], draws, metric=metric)
+                else:
+                    # Resample whole bases, weighting each by its observed count.
+                    totals = frame.groupby("block", sort=False)[metric].agg(["sum", "count"])
                     sums, counts = totals.to_numpy()[draws].sum(axis=1).T
                     valid = counts > 0
-                    if valid.any():
+                    low = high = np.nan
+                    if valid.any() and (totals["count"] > 0).sum() >= 2:
                         low, high = np.quantile(sums[valid] / counts[valid], [.025, .975])
+                        if low == high:
+                            low = high = np.nan
                 row.update(low=low, high=high)
             records.append(row)
     return pd.DataFrame(records)
 
 
 def scaling_table(result, *, group=None):
-    """Per-size means, coverage and 95% bootstrap intervals over base matrices."""
+    """Per-size means, coverage and 95% Wilson or cluster bootstrap intervals."""
     metrics = (*SCALING_METRICS, "mnw")
     stats = radar_table(result, group=group, metrics=metrics, n_boot=3000)
     if stats.empty:
@@ -198,7 +199,7 @@ def _scaling_figure(panels, metrics, title, scope, colors):
             ax.grid(axis="y", alpha=0.25)
             if column == 0:
                 ax.set_ylabel(SCALING_METRICS[metric])
-    fig.suptitle(f"{title}\n{scope} · {count_label} · 95% бутстрэп-интервалы")
+    fig.suptitle(f"{title}\n{scope} · {count_label} · 95%-е интервалы")
     if handles:
         fig.legend(handles=list(handles.values()), loc="outside lower center",
                    ncol=min(4, len(handles)), frameon=False)
@@ -335,6 +336,8 @@ def plot_paired(result, *, metric="ef1", n_boot=3000):
     stats = paired_differences(result.rows, metric=metric, n_base=result.config.n_base,
                                seed=result.config.seed + 1, n_boot=n_boot)
     figures = []
+    if stats.empty:
+        return figures
     for setting in result.config.settings:
         selected = stats[stats["setting"] == setting.label]
         fig, ax = plt.subplots(figsize=(9, 3.7), layout="constrained")

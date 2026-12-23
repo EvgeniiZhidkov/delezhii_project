@@ -1,0 +1,23 @@
+{
+  "settings": [{"n_agents": 5, "n_items": 15}],
+  "groups": ["paper", "uniform", "no_ef"],
+  "seed": 20261223,
+  "paper_lambda": 20,
+  "n_base": 10,
+  "kinds": ["goods", "chores"],
+  "prompt_variants": ["free_check_short"],
+  "models": [
+    {"label": "DeepSeek Flash", "model": "deepseek-flash", "backend": "api",
+     "max_tokens": 131072, "reasoning_effort": "high", "json_mode": true}
+  ],
+  "jobs": 8,
+  "retry_max_tokens": null,
+  "explain_deviations": false,
+  "explanation_limit": 20,
+  "explanation_max_tokens": 8192,
+  "explanation_input_limit": 4096,
+  "api_input_limit": 2048,
+  "api_budget_cny": 50,
+  "api_input_cny_per_million": 2,
+  "api_output_cny_per_million": 8
+}
