@@ -6,14 +6,14 @@ const metrics = {
   ef1_alpha: { label: "EF1", name: "Приближение к EF1" },
   po: { label: "PO", name: "Доля Парето-оптимальных дележей", efficiency: true },
   sw_ratio: { label: "SW", name: "Суммарная эффективность", efficiency: true },
-  mms_alpha: { label: "MMS", name: "Гарантированная доля" },
+  mms: { label: "MMS", name: "Доля дележей с MMS" },
   efx_alpha: { label: "EFX", name: "Приближение к EFX" },
   sd_ef1: { label: "SD-EF1", name: "Доля дележей с SD-EF1" },
   nw_ratio: { label: "MNW", name: "Благосостояние по Нэшу", efficiency: true },
 };
-const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms_alpha"];
+const paperAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms"];
 const extendedAxes = ["prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef1",
-  "po", "sw_ratio", "nw_ratio", "mms_alpha"];
+  "po", "sw_ratio", "nw_ratio", "mms"];
 const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 2 });
 const moscowClock = new Intl.DateTimeFormat("ru-RU", {
@@ -38,6 +38,7 @@ const rateTitles = {
   efx: "Доля дележей, прошедших проверку EFX",
   efx_sd_ef1: "Доля дележей с EFX и SD-EF1",
   all_fair: "Доля дележей с EF1, EFX и SD-EF1",
+  mms: "Доля дележей с MMS",
   po: "Доля Парето-оптимальных дележей",
 };
 const promptChoice = get("prompt-choice");
@@ -53,6 +54,7 @@ const rateDescriptions = {
   },
   efx_sd_ef1: "Один и тот же делёж проходит проверки EFX и SD-EF1.",
   all_fair: "Один и тот же делёж проходит проверки EF1, EFX и SD-EF1.",
+  mms: "Каждый участник получает не меньше своей гарантированной ценности благ или не больше гарантированного предела затрат.",
   po: "Делёж Парето-оптимален, если нельзя улучшить результат одного участника без ухудшения результата другого.",
 };
 const settings = new WeakMap();
@@ -313,7 +315,7 @@ function table(entries, kind) {
     const method = element("th");
     method.scope = "row";
     method.append(methodTitle(entry, kind));
-    row.append(method, ...["ef1", "efx", "sd_ef1", "all_fair", "po", "total"].map(key => scoreCell(entry, key)));
+    row.append(method, ...["ef1", "efx", "sd_ef1", "all_fair", "po", "mms", "total"].map(key => scoreCell(entry, key)));
     return row;
   });
 }
@@ -679,7 +681,7 @@ function summarize(rows, data = activeData) {
     // Match radar_table: average repeats, then groups sharing a base, then bases.
     const bases = [...groupBy(instances, row => JSON.stringify([row.setting, row.base_id])).values()].map(averages);
     const values = Object.fromEntries(fields.map(key =>
-      [key, average(Object.hasOwn(metrics, key) && key !== "po" ? bases : instances, key)]));
+      [key, average(Object.hasOwn(metrics, key) && !["po", "mms", "sd_ef1"].includes(key) ? bases : instances, key)]));
     const isModel = scores[0].source === "model";
     const label = isModel ? modelLabel(method, data) : method;
     // Coverage counts distinct matrices, before averaging groups within a base.
@@ -781,7 +783,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   }
   radarDetails.append(
     element("summary", "Радарные диаграммы"), legend,
-    element("p", "На радаре и в таблице PO показывает долю Парето-оптимальных дележей. Для EF1 на радаре показана степень приближения, а в таблице — доля успешных проверок.", "chart-note"),
+    element("p", "На радаре и в таблице PO и MMS показывают долю дележей, прошедших соответствующую проверку. Для EF1 на радаре показана степень приближения, а в таблице — доля успешных проверок.", "chart-note"),
     radars,
   );
   const details = element("div", undefined, "detail-grid");
@@ -800,7 +802,7 @@ function renderMethodGroup(name, entries, axes, kind) {
   const scores = element("table");
   const header = scores.createTHead().insertRow();
   for (const label of [name === "model" ? "Модель и инструкция" : "Метод",
-    "EF1", "EFX", "SD-EF1", "Все три", "PO", kind === "goods" ? "Полезность" : "Затраты"]) {
+    "EF1", "EFX", "SD-EF1", "Все три", "PO", "MMS", kind === "goods" ? "Полезность" : "Затраты"]) {
     const cell = element("th", label);
     cell.scope = "col";
     if (label === "Все три") cell.title = "EF1, EFX и SD-EF1";

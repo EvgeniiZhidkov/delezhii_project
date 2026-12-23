@@ -1,10 +1,15 @@
-"""Recompute exact PO from saved assignments, without making model calls."""
+"""Recompute exact PO or MMS from saved assignments, without making model calls."""
 import argparse
 import csv
 from functools import lru_cache
 import json
 from pathlib import Path
 
+import numpy as np
+
+from .data import row_shares
+from .evaluation import mms_scores
+from .mms import mms_shares
 from .pareto import pareto_optimal
 from .prompts import parse_allocation
 
@@ -14,11 +19,20 @@ def key(row):
 
 
 @lru_cache(maxsize=50000)
-def check(weights, owners, kind):
-    return pareto_optimal(weights, owners, kind)
+def check(weights, owners, kind, metric="po"):
+    if metric == "po":
+        value = pareto_optimal(weights, owners, kind)
+        return {} if value is None else {"po": value}
+    guarantees = mms_shares(weights, kind)
+    if guarantees is None:
+        return {}
+    assigned = np.asarray(owners)[None, :] == np.arange(len(weights))[:, None]
+    own = (row_shares(weights) * assigned).sum(axis=1)
+    return mms_scores(own, guarantees, kind)
 
 
-def backfill(folder, filename="public_results.csv"):
+def backfill(folder, filename="public_results.csv", *, metric="po"):
+    fields = ("po",) if metric == "po" else ("mms", "mms_alpha")
     path = folder / filename
     source = folder / "allocations.jsonl"
     if not source.exists():
@@ -27,7 +41,7 @@ def backfill(folder, filename="public_results.csv"):
         reader = csv.DictReader(stream)
         columns = reader.fieldnames
         rows = list(reader)
-    missing = {key(row) for row in rows if not row.get("po") and row["valid"] == "True"}
+    missing = {key(row) for row in rows if any(not row.get(k) for k in fields) and row["valid"] == "True"}
     if not missing:
         return 0, 0
     answers = {}
@@ -52,14 +66,13 @@ def backfill(folder, filename="public_results.csv"):
         raise ValueError(f"Missing assignment for {next(iter(missing - answers.keys()))} in {folder}")
     updated = 0
     for row in rows:
-        if key(row) in missing and not row.get("po") and row["valid"] == "True":
-            result = check(*answers[key(row)])
-            if result is not None:
-                row["po"] = result
+        if key(row) in missing and any(not row.get(k) for k in fields) and row["valid"] == "True":
+            result = check(*answers[key(row)], metric)
+            if result:
+                row.update(result)
                 updated += 1
     if updated:
-        if "po" not in columns:
-            columns.append("po")
+        columns.extend(k for k in fields if k not in columns)
         temporary = path.with_suffix(".po.tmp")
         with temporary.open("w", encoding="utf-8", newline="") as stream:
             writer = csv.DictWriter(stream, columns, lineterminator="\n")
@@ -73,7 +86,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--filename", choices=["public_results.csv", "results.csv"], default="public_results.csv")
+    parser.add_argument("--metric", choices=["po", "mms"], default="po")
     args = parser.parse_args()
     for folder in args.folders:
-        updated, pending = backfill(folder, args.filename)
+        updated, pending = backfill(folder, args.filename, metric=args.metric)
         print(f"{folder}: {updated} updated, {pending} unresolved", flush=True)

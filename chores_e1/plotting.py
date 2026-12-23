@@ -85,12 +85,12 @@ def plot_rates(result, *, metrics=("ef1", "sd_ef1"), n_boot=3000):
     return figures
 
 
-# Axis order follows Figure 1 of Cookson–Ebadian–Shah. PO is the exact success rate.
-PAPER_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms_alpha")
+# Axis order follows Figure 1 of Cookson–Ebadian–Shah. PO and MMS are exact success rates.
+PAPER_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "po", "sw_ratio", "mms")
 EXTENDED_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "efx_alpha", "sd_ef1",
-                    "po", "sw_ratio", "nw_ratio", "mms_alpha")
+                    "po", "sw_ratio", "nw_ratio", "mms")
 METRIC_LABELS = {"prop_alpha": "PROP", "ef_alpha": "EF", "ef1_alpha": "EF1",
-                 "mms_alpha": "MMS", "po": "PO", "po_alpha": "PO-α", "sw_ratio": "SW",
+                 "mms": "MMS", "mms_alpha": "MMS-α", "po": "PO", "po_alpha": "PO-α", "sw_ratio": "SW",
                  "nw_ratio": "MNW", "efx_alpha": "EFX", "sd_ef1": "SD-EF1",
                  "prop1_alpha": "PROP1"}
 EFFICIENCY = {"po", "po_alpha", "sw_ratio", "nw_ratio"}
@@ -104,6 +104,7 @@ SCALING_METRICS = {
     "ef_alpha": "Приближение\nк EF",
     "ef1": "Доля EF1",
     "po": "Доля PO",
+    "mms": "Доля MMS",
 }
 PAPER_SCALING_METRICS = ("ef1_alpha", "sw_ratio", "sd_ef1", "efx_alpha", "efx", "nw_ratio_lower")
 
@@ -111,7 +112,7 @@ PAPER_SCALING_METRICS = ("ef1_alpha", "sw_ratio", "sd_ef1", "efx_alpha", "efx", 
 def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
     """Means after repeats, then equal group weights, then base matrices.
 
-    PO uses the fraction of checked instances after repeat averaging.
+    PO, MMS and SD-EF1 use the fraction of checked instances after repeat averaging.
     n_defined/expected expose missing exact benchmarks instead of replacing
     them by zero. Invalid model answers have explicit zero scores.
     """
@@ -131,14 +132,14 @@ def radar_table(result, *, group=None, metrics=EXTENDED_METRICS, n_boot=None):
         record = dict(zip(["setting", "method", "kind"], key))
         for metric in metrics:
             defined = int(frame[metric].notna().sum())
-            # For PO give each observed matrix equal weight, even with missing checks.
-            mean = frame[metric].mean() if metric == "po" else means[metric].mean()
+            # For exact rates give each observed matrix equal weight, even with missing checks.
+            mean = frame[metric].mean() if metric in {"po", "mms", "sd_ef1"} else means[metric].mean()
             row = {**record, "metric": metric, "mean": mean,
                    "n_defined": defined, "n_expected": len(frame)}
             if n_boot is not None:
                 base_ids = range(result.config.n_base)
                 _, low, high, _ = _interval(means[metric].reindex(base_ids), draws)
-                if metric == "po" and 0 < defined < len(frame) and means[metric].count() >= 2:
+                if metric in {"po", "mms", "sd_ef1"} and 0 < defined < len(frame) and means[metric].count() >= 2:
                     # Resample whole bases but weight each by its observed matrix count.
                     totals = frame.groupby("base_id")[metric].agg(["sum", "count"]).reindex(base_ids, fill_value=0)
                     sums, counts = totals.to_numpy()[draws].sum(axis=1).T
@@ -313,7 +314,7 @@ def plot_results(result, *, metrics=PAPER_METRICS, group=None, include_reference
             fig.legend(handles=[Patch(color="#a9d39e", label="Справедливость"),
                                 Patch(color="#f7bd91", label="Эффективность")],
                        loc="lower left", bbox_to_anchor=(0.04, 0.005), ncol=2, frameon=False, fontsize=10)
-            rates = [METRIC_LABELS[key] for key in ("po", "sd_ef1") if key in metrics]
+            rates = [METRIC_LABELS[key] for key in ("po", "mms", "sd_ef1") if key in metrics]
             note = ""
             if rates:
                 note = " и ".join(rates) + (" — доли выполнения." if len(rates) > 1 else " — доля выполнения.")

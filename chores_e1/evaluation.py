@@ -7,10 +7,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import maximum_bipartite_matching
 
 from .config import ReferenceConfig
 from .data import row_shares
 from .metrics import validate_kind, validate_owners
+from .mms import mms_shares
 from .pareto import pareto_optimal
 
 APPROX_METRICS = ("prop_alpha", "ef_alpha", "ef1_alpha", "mms_alpha",
@@ -37,6 +40,10 @@ class Evaluation:
 def _nash_upper_bound(shares):
     """Bound indivisible MNW using positive prices and the arithmetic–geometric mean inequality."""
     n, m = shares.shape
+    # Positive Nash welfare requires a distinct positively valued item per agent.
+    matching = maximum_bipartite_matching(csr_matrix(shares > 0), perm_type="column")
+    if (matching < 0).any():
+        return 0.0
     utility = np.full(n, 1 / n)  # equal fractional shares of each item
     upper = 1.0
     for _ in range(48):
@@ -67,7 +74,8 @@ def build_evaluation(weights, kind, config=None):
     n, m = shares.shape
     config = config or ReferenceConfig()
     if n ** m > config.max_allocations:
-        return Evaluation(nw_upper=_nash_upper_bound(shares) if kind == "goods" else None)
+        return Evaluation(mms=mms_shares(weights, kind),
+                          nw_upper=_nash_upper_bound(shares) if kind == "goods" else None)
     owners = np.concatenate(list(assignment_chunks(n, m, config.chunk_size)))
     mms = np.zeros(n) if kind == "goods" else np.full(n, np.inf)
     utilities = []
@@ -85,6 +93,12 @@ def build_evaluation(weights, kind, config=None):
     nw = np.prod(utilities, axis=1) ** (1 / n) if kind == "goods" else None
     best_nw = float(nw.max()) if nw is not None else None
     return Evaluation(owners, utilities, mms, nw, best_nw, best_nw)
+
+
+def mms_scores(own, guarantees, kind, atol=1e-9):
+    actual, required = (own, guarantees) if kind == "goods" else (guarantees, own)
+    return dict(mms=bool(np.all(actual >= required - atol)),
+                mms_alpha=float(ratio(actual, required).min()))
 
 
 def approximation_scores(weights, owners, kind, context=None, *, atol=1e-9):
@@ -129,9 +143,9 @@ def approximation_scores(weights, owners, kind, context=None, *, atol=1e-9):
     if kind == "goods" and context.nw_upper:
         nw = float(np.prod(own) ** (1 / n))
         result["nw_ratio_lower"] = float(ratio(nw, context.nw_upper))
+    if context.mms is not None:
+        result.update(mms_scores(own, context.mms, kind, atol))
     if context.utilities is not None:
-        result["mms_alpha"] = float((ratio(own, context.mms) if kind == "goods" else ratio(context.mms, own)).min())
-        result["mms"] = bool(np.all(own >= context.mms - atol) if kind == "goods" else np.all(own <= context.mms + atol))
         utilities = context.utilities
         # PO-alpha measures common multiplicative improvement, whereas exact PO
         # also detects improvements to just one agent. Both are reported.

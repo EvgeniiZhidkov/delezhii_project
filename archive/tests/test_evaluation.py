@@ -89,6 +89,14 @@ class EvaluationTests(unittest.TestCase):
         self.assertFalse(invalid["efx"])
         self.assertIsNone(answer_metrics(weights, None, "chores")["nw_ratio"])
 
+    def test_no_nash_ratio_without_positive_matching(self):
+        weights = [[1, 0, 0], [1, 0, 0], [0, 1, 1]]
+        for limit in (1, 100):
+            context = build_evaluation(weights, "goods", ReferenceConfig(max_allocations=limit))
+            score = approximation_scores(weights, [0, 1, 2], "goods", context)
+            self.assertIsNone(score["nw_ratio_lower"])
+            self.assertIsNone(score["nw_ratio"])
+
     def test_nash_bound_does_not_overstate_mnw_ratio(self):
         rng = np.random.default_rng(46)
         for _ in range(6):

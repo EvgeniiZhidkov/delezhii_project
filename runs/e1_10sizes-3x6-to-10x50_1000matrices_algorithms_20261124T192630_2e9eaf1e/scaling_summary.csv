@@ -214,3 +214,46 @@ setting,n_agents,n_items,method,kind,metric,mean,n_defined,n_expected
 10×50,10,50,MaxSW,goods,po,1.0,100,100
 10×50,10,50,Round-Robin,chores,po,0.06000000000000001,100,100
 10×50,10,50,MinSW,chores,po,1.0,100,100
+3×6,3,6,EF1-opt (exact),goods,mms,0.43,100,100
+3×6,3,6,Round-Robin,goods,mms,0.58,100,100
+3×6,3,6,MaxSW,goods,mms,0.21,100,100
+3×6,3,6,MNW (exact),goods,mms,0.85,100,100
+3×6,3,6,EF1-opt (exact),chores,mms,0.66,100,100
+3×6,3,6,Round-Robin,chores,mms,0.59,100,100
+3×6,3,6,MinSW,chores,mms,0.45,100,100
+3×15,3,15,Round-Robin,goods,mms,0.59,100,100
+3×15,3,15,MaxSW,goods,mms,0.19,100,100
+3×15,3,15,Round-Robin,chores,mms,0.6,100,100
+3×15,3,15,MinSW,chores,mms,0.52,100,100
+3×30,3,30,Round-Robin,goods,mms,0.63,100,100
+3×30,3,30,MaxSW,goods,mms,0.25,100,100
+3×30,3,30,Round-Robin,chores,mms,0.64,100,100
+3×30,3,30,MinSW,chores,mms,0.4,100,100
+5×6,5,6,Round-Robin,goods,mms,0.67,100,100
+5×6,5,6,MaxSW,goods,mms,0.08,100,100
+5×6,5,6,Round-Robin,chores,mms,0.44,100,100
+5×6,5,6,MinSW,chores,mms,0.64,100,100
+5×15,5,15,Round-Robin,goods,mms,0.6,100,100
+5×15,5,15,MaxSW,goods,mms,0.05,100,100
+5×15,5,15,Round-Robin,chores,mms,0.6,100,100
+5×15,5,15,MinSW,chores,mms,0.42,100,100
+5×30,5,30,Round-Robin,goods,mms,0.6,100,100
+5×30,5,30,MaxSW,goods,mms,0.07,100,100
+5×30,5,30,Round-Robin,chores,mms,0.6,100,100
+5×30,5,30,MinSW,chores,mms,0.4,100,100
+5×50,5,50,Round-Robin,goods,mms,0.6,100,100
+5×50,5,50,MaxSW,goods,mms,0.14,100,100
+5×50,5,50,Round-Robin,chores,mms,0.61,100,100
+5×50,5,50,MinSW,chores,mms,0.42,100,100
+10×15,10,15,Round-Robin,goods,mms,0.59,100,100
+10×15,10,15,MaxSW,goods,mms,0.0,100,100
+10×15,10,15,Round-Robin,chores,mms,0.44,100,100
+10×15,10,15,MinSW,chores,mms,0.43,100,100
+10×30,10,30,Round-Robin,goods,mms,0.6,100,100
+10×30,10,30,MaxSW,goods,mms,0.01,100,100
+10×30,10,30,Round-Robin,chores,mms,0.6,100,100
+10×30,10,30,MinSW,chores,mms,0.41,100,100
+10×50,10,50,Round-Robin,goods,mms,0.6,100,100
+10×50,10,50,MaxSW,goods,mms,0.0,100,100
+10×50,10,50,Round-Robin,chores,mms,0.6,100,100
+10×50,10,50,MinSW,chores,mms,0.4,100,100
